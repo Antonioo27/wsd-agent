@@ -1,0 +1,54 @@
+# Registro delle decisioni
+
+Ogni decisione significativa di design viene registrata qui. Formato:
+
+```
+## D-NNN — Titolo breve (AAAA-MM-GG)
+**Contesto**: perché serviva decidere.
+**Opzioni considerate**: A / B / C con pro e contro.
+**Decisione**: cosa abbiamo scelto.
+**Motivazione**: perché.
+**Conseguenze**: cosa implica (dipendenze, limiti, cose da ricordare nel report).
+```
+
+---
+
+## D-001 — Framework di orchestrazione: LangGraph (2026-10-12)
+**Contesto**: la traccia d'esame chiede un agente LLM; nella proposta iniziale avevo indicato LangChain.
+**Decisione**: LangGraph.
+**Motivazione**: indicazione esplicita del prof. Tamburini ("usi LangGraph che è più flessibile").
+
+## D-002 — Benchmark: WSD Unified Evaluation Framework (2026-10-12)
+**Contesto**: serve un dataset condiviso con risultati di letteratura con cui confrontarsi.
+**Decisione**: Raganato et al. (EACL 2017), http://lcl.uniroma1.it/wsdeval/ — WordNet 3.0, Senseval-2/3, SemEval-2007/2013/2015, ALL.
+**Motivazione**: indicazione del professore.
+**Conseguenze**: **non usare XL-WSD** (vincolo esplicito del professore).
+
+## D-003 — Ambiente Python: uv con Python 3.12 (2026-10-12)
+**Contesto**: serve un ambiente isolato con dipendenze a versioni fissate, riproducibile da chi valuta il progetto.
+**Opzioni considerate**:
+- A. **uv** (`pyproject.toml` + `uv.lock`). Pro: già installato (0.11.19); il lockfile fissa anche le dipendenze transitive, con hash; veloce; fissa la versione di Python. Contro: uno strumento in più da saper spiegare; chi riproduce deve avere uv.
+- B. **venv + pip + `requirements.txt`**. Pro: solo libreria standard, noto a tutti. Contro: il pinning delle dipendenze transitive è manuale; nessun lockfile vero.
+- C. **conda/mamba**. Pro: gestisce anche dipendenze non Python. Contro: non installato, pesante; Java c'è già e la GPU non c'è, quindi il suo vantaggio qui non serve.
+
+**Decisione**: A, con Python 3.12 (sul sistema è presente la 3.12.3).
+**Motivazione**: il lockfile soddisfa la regola "versioni fissate" senza lavoro manuale.
+**Conseguenze**:
+- le dipendenze dirette si fissano con `==` in `pyproject.toml`; quelle transitive le fissa `uv.lock`, che va su git;
+- `requires-python = ">=3.12,<3.13"`: una sola versione minore di Python, per riproducibilità;
+- i comandi si lanciano con `uv run …` (es. `uv run pytest`); l'ambiente si ricrea con `uv sync`;
+- quando ci saranno dipendenze reali, esportare anche un `requirements.txt` (`uv export`) per chi non usa uv.
+
+## D-004 — Struttura del repo: layout `src/` (2026-10-12)
+**Contesto**: serve decidere dove vive il codice, prima di scriverne.
+**Opzioni considerate**:
+- A. **Layout `src/`** (pacchetto installabile `wsd_agent` in `src/wsd_agent/`, test in `tests/`). Pro: i test importano il pacchetto installato e non la cartella corrente; cresce bene per fasi; standard. Contro: un po' più di cerimonia iniziale.
+- B. **Pacchetto piatto** alla radice. Pro: più semplice da leggere. Contro: import ambigui fra test e script.
+- C. **Script numerati e notebook**. Pro: lineare da raccontare. Contro: difficile da testare, codice duplicato, riproducibilità più debole.
+
+**Decisione**: A.
+**Motivazione**: testabilità e confini netti fra dati, baseline, tool e agente.
+**Conseguenze**:
+- il pacchetto è installato in modalità modificabile da `uv sync` (build backend `uv_build`);
+- i sottopacchetti (dati, WordNet, baseline, tool, agente, valutazione) si creano solo quando arriva la loro fase;
+- cartelle previste e non ancora create: `scripts/`, `data/` (fuori da git), `results/`.
