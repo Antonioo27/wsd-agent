@@ -14,5 +14,8 @@ build/
 # Downloaded datasets (WSD Evaluation Framework, WordNet): never committed
 data/
 
+# Run outputs (predictions, scores, logs): kept local, see docs/DECISIONS.md D-005
+results/
+
 # Secrets (API keys)
 .env

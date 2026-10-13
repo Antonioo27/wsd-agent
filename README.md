@@ -40,7 +40,7 @@ uv run pytest      # atteso: 2 passed
 | `docs/` | Specifica, roadmap, registro delle decisioni, appunti |
 | `pyproject.toml`, `uv.lock` | Dipendenze dirette e lockfile completo |
 
-I dataset non sono nel repository: vanno scaricati dal sito del framework nella cartella `data/`, che è esclusa da git.
+I dataset non sono nel repository: vanno scaricati dal sito del framework nella cartella `data/`, che è esclusa da git. Anche gli output dei run (`results/`) e il file `.env` con le API key restano solo in locale; `.env.example` è il modello da copiare.
 
 ## Documentazione
 

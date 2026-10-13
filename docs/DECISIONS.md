@@ -52,3 +52,18 @@ Ogni decisione significativa di design viene registrata qui. Formato:
 - il pacchetto è installato in modalità modificabile da `uv sync` (build backend `uv_build`);
 - i sottopacchetti (dati, WordNet, baseline, tool, agente, valutazione) si creano solo quando arriva la loro fase;
 - cartelle previste e non ancora create: `scripts/`, `data/` (fuori da git), `results/`.
+
+## D-005 — `results/` fuori da git (2026-10-13)
+**Contesto**: ogni run produrrà file in `results/` (predizioni, output dello scorer, configurazione, log); serve decidere se versionarli.
+**Opzioni considerate**:
+- A. **Tutto su git**. Pro: ogni numero del report è tracciabile da chi clona. Contro: il repo si riempie di file voluminosi o provvisori.
+- B. **Niente su git**. Pro: repo pulito. Contro: i risultati vivono solo sul disco locale; i numeri del report non sono verificabili dal repository.
+- C. **Misto** (su git solo gli artefatti piccoli e definitivi). Pro: tracciabilità senza rumore. Contro: serve una regola su cosa è "definitivo".
+
+**Decisione**: B.
+**Motivazione**: scelta di Antonio, per tenere il repository pulito.
+**Conseguenze**:
+- `results/` è in `.gitignore`; la cartella nasce con il primo run;
+- i risultati non hanno copia remota: vanno salvati a parte se servono oltre la vita del disco locale;
+- le tabelle finali vanno riportate nel report, che resta l'unica fonte dei numeri per chi legge il repository;
+- la collocazione della cache delle risposte LLM si decide in Fase 3.
