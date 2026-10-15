@@ -1,7 +1,7 @@
 # Roadmap
 
 Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'ha verificato.
-**Step corrente**: Fase 1, primo step: loader del formato XML (Fase 0 chiusa il 2026-10-15).
+**Step corrente**: Fase 1. Loader XML (`corpus.py`) e loader delle gold key (`gold.py`) implementati (2026-10-15), in attesa di verifica da parte di Antonio; il prossimo step sono le utility WordNet (NLTK).
 
 ## Fase 0 — Setup e comprensione
 - [x] Rilettura condivisa di `CLAUDE.md` e `docs/`; elenco dubbi aperti

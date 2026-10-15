@@ -67,3 +67,17 @@ Ogni decisione significativa di design viene registrata qui. Formato:
 - i risultati non hanno copia remota: vanno salvati a parte se servono oltre la vita del disco locale;
 - le tabelle finali vanno riportate nel report, che resta l'unica fonte dei numeri per chi legge il repository;
 - la collocazione della cache delle risposte LLM si decide in Fase 3.
+
+## D-006 — Rappresentazione dei dati in Python: dataclass (2026-10-15)
+**Contesto**: il loader dei file `.data.xml` deve produrre strutture usate da baseline, tool e agente.
+**Opzioni considerate**:
+- A. **Classi `dataclass`** (`Token`, `Sentence`, `Document`, `Instance`, `Corpus`). Pro: struttura esplicita, errori di battitura segnalati dall'editor, facile da testare, nessuna dipendenza. Contro: più codice da scrivere.
+- B. **Tabella pandas** (una riga per parola). Pro: statistiche immediate. Contro: dipendenza pesante; ricostruire la frase attorno a un'istanza è scomodo.
+- C. **Dizionari semplici**. Pro: minimo codice. Contro: nessun controllo sui nomi dei campi.
+
+**Decisione**: A, con il parser XML della libreria standard (`xml.etree.ElementTree`).
+**Motivazione**: l'agente lavora istanza per istanza con la sua frase di contesto; una struttura esplicita è anche più facile da spiegare.
+**Conseguenze**:
+- codice in `src/wsd_agent/corpus.py`; le classi sono immutabili (`frozen=True`);
+- ogni `Instance` tiene un riferimento alla sua `Sentence` e la propria posizione (`index`), così il contesto è sempre a portata di mano;
+- se serviranno tabelle per le statistiche, si costruiranno a partire da questi oggetti.
