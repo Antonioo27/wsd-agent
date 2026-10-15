@@ -21,6 +21,7 @@ Indicazioni del professore (vincolanti):
 | `docs/COURSE_CONTEXT.md` | Gli argomenti del corso di Tamburini rilevanti per il progetto (Lesk, Naive Bayes, WordNet, embeddings, BERT, prompting) |
 | `docs/ROADMAP.md` | Fasi del progetto con checkbox. Aggiornalo a fine di ogni step concluso |
 | `docs/DECISIONS.md` | Registro delle decisioni prese (con alternative scartate e motivazione) |
+| `docs/DATA_NOTES.md` | Dati verificati sui file: formato XML e gold, statistiche, comportamento dello scorer, numeri del paper |
 
 ## Come lavoriamo (la parte più importante)
 
