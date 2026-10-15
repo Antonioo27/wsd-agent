@@ -1,13 +1,13 @@
 # Roadmap
 
 Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'ha verificato.
-**Step corrente**: Fase 0. La terza voce (struttura del repo) è implementata (2026-10-13) e in attesa di verifica da parte di Antonio; il prossimo step è il download e l'ispezione del WSD Evaluation Framework.
+**Step corrente**: Fase 0, ultima voce: compilazione ed esecuzione di `Scorer.java`.
 
 ## Fase 0 — Setup e comprensione
 - [x] Rilettura condivisa di `CLAUDE.md` e `docs/`; elenco dubbi aperti
 - [x] Scelta strumenti ambiente (venv/uv/conda, gestione dipendenze) → `DECISIONS.md`
-- [ ] Struttura delle cartelle del repo, `.gitignore`, `.env.example`, README minimo
-- [ ] Download del WSD Evaluation Framework in `data/` e ispezione manuale dei file (XML, gold key, scorer)
+- [x] Struttura delle cartelle del repo, `.gitignore`, `.env.example`, README minimo
+- [x] Download del WSD Evaluation Framework in `data/` e ispezione manuale dei file (XML, gold key, scorer)
 - [ ] Verifica che `Scorer.java` compili e giri (serve Java)
 
 ## Fase 1 — Dati e WordNet

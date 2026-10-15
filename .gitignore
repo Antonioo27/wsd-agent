@@ -17,5 +17,9 @@ data/
 # Run outputs (predictions, scores, logs): kept local, see docs/DECISIONS.md D-005
 results/
 
+# Editor files (VS Code, Metals)
+.vscode/
+.metals/
+
 # Secrets (API keys)
 .env

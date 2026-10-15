@@ -28,12 +28,12 @@ Nota: in WordNet un **synset** è un insieme di sinonimi; la **sense key** ident
 Fonte: http://lcl.uniroma1.it/wsdeval/ — paper: Raganato, Camacho-Collados, Navigli, *Word Sense Disambiguation: A Unified Evaluation Framework and Empirical Comparison*, EACL 2017.
 Download completo: `http://lcl.uniroma1.it/wsdeval/data/WSD_Evaluation_Framework.zip` (~165 MB).
 
-Contenuto atteso **[DA VERIFICARE sui file scaricati]**:
+Contenuto (**verificato sui file scaricati il 2026-10-13**: i dettagli sono in `docs/DATA_NOTES.md`):
 - **Evaluation datasets** (tutti mappati su WordNet 3.0): Senseval-2, Senseval-3, SemEval-2007, SemEval-2013, SemEval-2015, e la loro concatenazione **ALL**.
 - **Training corpora**: SemCor e SemCor+OMSTI.
 - Formato: per ogni dataset un file `.data.xml` (testo tokenizzato, con elementi `<wf>` per le parole e `<instance>` per le parole da disambiguare, con attributi `lemma` e `pos`) e un file `.gold.key.txt` (righe `id_istanza sense_key [sense_key …]`; un'istanza può avere più sense key corrette).
 - **Scorer ufficiale**: `Scorer.java` (calcola Precision, Recall, F1).
-- Dimensioni indicative (da controllare): SemEval-2007 ≈ 455 istanze, ALL ≈ 7.253 istanze.
+- Dimensioni (verificate): SemEval-2007 = 455 istanze, ALL = 7.253 istanze.
 
 Convenzione standard in letteratura: **SemEval-2007 come development set** (per tarare prompt e iperparametri), gli altri come test, più ALL. Tutta la messa a punto del prompt va fatta solo sul dev set, per non "barare" sui test.
 
