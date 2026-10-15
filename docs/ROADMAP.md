@@ -1,14 +1,14 @@
 # Roadmap
 
 Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'ha verificato.
-**Step corrente**: Fase 0, ultima voce (scorer) implementata il 2026-10-15 e in attesa di verifica da parte di Antonio; poi si passa alla Fase 1 (loader dei dati).
+**Step corrente**: Fase 1, primo step: loader del formato XML (Fase 0 chiusa il 2026-10-15).
 
 ## Fase 0 — Setup e comprensione
 - [x] Rilettura condivisa di `CLAUDE.md` e `docs/`; elenco dubbi aperti
 - [x] Scelta strumenti ambiente (venv/uv/conda, gestione dipendenze) → `DECISIONS.md`
 - [x] Struttura delle cartelle del repo, `.gitignore`, `.env.example`, README minimo
 - [x] Download del WSD Evaluation Framework in `data/` e ispezione manuale dei file (XML, gold key, scorer)
-- [ ] Verifica che `Scorer.java` compili e giri (serve Java)
+- [x] Verifica che `Scorer.java` compili e giri (serve Java)
 
 ## Fase 1 — Dati e WordNet
 - [ ] Loader del formato XML → strutture Python (frasi, istanze, lemma, PoS)
