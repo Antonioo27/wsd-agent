@@ -128,7 +128,19 @@ In ALL, 670 istanze hanno una coppia (lemma, PoS) che in SemCor non è mai annot
 
 ## 8. Scorer ufficiale
 
-Uso, dal README: `javac Scorer.java`, poi `java Scorer <gold> <output del sistema>`. Stampa P, R e F1 in percentuale con una cifra decimale. La compilazione e l'esecuzione sono lo step successivo della roadmap; quanto segue viene dalla lettura del codice.
+Stampa P, R e F1 in percentuale con una cifra decimale.
+
+### Compilazione
+
+Su questa macchina `java` è la versione 21 e `javac` la 25. Compilato senza opzioni, lo scorer non parte (`UnsupportedClassVersionError: class file version 69.0`, mentre Java 21 legge fino alla 65.0). Va quindi compilato per Java 21, mettendo il file compilato in `build/` (ignorata da git) e non dentro `data/`:
+
+```bash
+mkdir -p build/scorer
+javac --release 21 -d build/scorer data/WSD_Evaluation_Framework/Evaluation_Datasets/Scorer.java
+java -cp build/scorer Scorer <file gold> <file del sistema>
+```
+
+### Comportamento, dalla lettura del codice
 
 - Il file del sistema ha lo stesso formato del gold: `id sense_key`.
 - I campi vanno separati da **un singolo spazio**: lo scorer divide le righe solo sullo spazio, non sulla tabulazione.
@@ -139,6 +151,20 @@ Uso, dal README: `javac Scorer.java`, poi `java Scorer <gold> <output del sistem
 - R = corrette / numero di istanze del gold. Un'istanza senza risposta abbassa quindi solo la recall.
 - F1 = 2·P·R / (P + R).
 - Il confronto delle sense key è sensibile a maiuscole e minuscole.
+
+### Prove eseguite (2026-10-15)
+
+Sul dev set (`semeval2007`, 455 istanze), modificando la riga 3 (`d000.s000.t002 report%2:32:04::`):
+
+| Prova | Atteso | P | R | F1 |
+|---|---|---|---|---|
+| Gold contro sé stesso | tutto 100 | 100,0 | 100,0 | 100,0 |
+| Riga 3 tolta | P = 100, R = 454/455 | 100,0 | 99,8 | 99,9 |
+| Riga 3 con un senso sbagliato | P = R = 454/455 | 99,8 | 99,8 | 99,8 |
+| Riga 3 con due risposte, una giusta | 454,5/455 | 99,9 | 99,9 | 99,9 |
+| Tabulazione al posto dello spazio | file illeggibile | NaN | 0,0 | NaN |
+
+L'ultima prova conferma che un file separato da tabulazioni non viene letto: 451 righe danno l'avviso `not complete`, e le 4 righe con più gold key vengono lette con un id sbagliato e ignorate. Lo scorer non si ferma con un errore: stampa `NaN`.
 
 ## 9. Output dei sistemi del paper
 
@@ -152,7 +178,7 @@ Uso, dal README: `javac Scorer.java`, poi `java Scorer <gold> <output del sistem
 
 Le 222 istanze senza risposta di `MFS_semcor.key` sono tutte fra le 670 con lemma mai annotato in SemCor.
 
-Con un conteggio fatto da noi (non con lo scorer ufficiale) su cinque di questi file si ottengono gli stessi valori della Tabella 4 del paper:
+Con lo scorer ufficiale, cinque di questi file danno esattamente i valori della Tabella 4 del paper:
 
 | File | Risposte | Corrette | P | R | F1 | F1 nel paper |
 |---|---|---|---|---|---|---|

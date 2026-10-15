@@ -1,7 +1,7 @@
 # Roadmap
 
 Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'ha verificato.
-**Step corrente**: Fase 0, ultima voce: compilazione ed esecuzione di `Scorer.java`.
+**Step corrente**: Fase 0, ultima voce (scorer) implementata il 2026-10-15 e in attesa di verifica da parte di Antonio; poi si passa alla Fase 1 (loader dei dati).
 
 ## Fase 0 — Setup e comprensione
 - [x] Rilettura condivisa di `CLAUDE.md` e `docs/`; elenco dubbi aperti
