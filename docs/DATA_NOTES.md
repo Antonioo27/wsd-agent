@@ -220,3 +220,28 @@ I risultati per singolo dataset sono nella Tabella 2 del paper. I risultati dei 
 - **Istanze con un solo candidato.** Sono 1.316 su 7.253 (18%): si risolvono senza LLM.
 - **Dev set.** `semeval2007` è il dataset più ambiguo (8,49 candidati medi) e ha solo nomi e verbi.
 - **File di output.** Vanno scritti con uno spazio come separatore.
+
+## 12. WordNet 3.0 (dati di NLTK)
+
+| | |
+|---|---|
+| Pacchetto | `wordnet` di NLTK, https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip |
+| Dimensione | 10.775.600 byte (lo zip resta compresso: NLTK lo legge così) |
+| MD5 (pubblicato nell'indice di NLTK) | `b3f38606f626e54c6f060548546f71f0` |
+| SHA-256 | `cbda5ea6eef7f36a97a43d4a75f85e07fccbb4f23657d27b4ccbc93e2646ab59` |
+| Versione | `get_version()` restituisce `3.0` |
+| Scaricato il | 19 ottobre 2026, con NLTK 3.10.3 |
+
+Per ricrearlo:
+
+```bash
+mkdir -p data/nltk_data && chmod 755 data/nltk_data
+uv run python -c "import nltk; nltk.download('wordnet', download_dir='data/nltk_data', raise_on_error=True)"
+```
+
+Il `chmod` serve perché NLTK 3.10.3 rifiuta di scaricare in una cartella scrivibile dal gruppo (vedi D-007).
+
+Il lettore va creato indicando la cartella dentro lo zip, `corpora/wordnet.zip/wordnet/`, e la cartella `data/nltk_data` deve stare in `nltk.data.path`: NLTK legge solo da percorsi che conosce.
+
+Confronto con `candidatesWN30.txt` (vedi D-007): con la regola "un candidato per synset, con la prima parola del synset che coincide con il lemma", i candidati di NLTK coincidono con quelli ufficiali in 155.287 coppie (lemma, PoS) su 155.287, ordine compreso.
+

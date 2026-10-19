@@ -81,3 +81,16 @@ Ogni decisione significativa di design viene registrata qui. Formato:
 - codice in `src/wsd_agent/corpus.py`; le classi sono immutabili (`frozen=True`);
 - ogni `Instance` tiene un riferimento alla sua `Sentence` e la propria posizione (`index`), così il contesto è sempre a portata di mano;
 - se serviranno tabelle per le statistiche, si costruiranno a partire da questi oggetti.
+
+## D-007 — Candidati WordNet: NLTK, con `candidatesWN30.txt` come riferimento (2026-10-19)
+**Contesto**: per ogni (lemma, PoS) servono i sensi candidati con sense key, definizioni ed esempi.
+**Opzioni considerate**:
+- A. **NLTK per tutto**, con `candidatesWN30.txt` usato solo nei test come riferimento. Pro: una sola fonte per candidati, definizioni, esempi e relazioni; prevista dal brief. Contro: vanno gestite le particolarità di NLTK.
+- B. **Candidati da `candidatesWN30.txt`**, NLTK solo per definizioni ed esempi. Pro: candidati ufficiali per costruzione. Contro: due fonti da tenere allineate; NLTK serve comunque.
+- C. **Lettura diretta dei file di WordNet**, senza NLTK. Pro: controllo totale. Contro: riscrivere ciò che NLTK fa già.
+
+**Decisione**: A, con NLTK 3.10.3 e i dati di WordNet 3.0 in `data/nltk_data/`.
+**Motivazione**: un solo codice; il file ufficiale fa da arbitro nei test.
+**Conseguenze**:
+- NLTK 3.10.3 rifiuta di scaricare in una cartella scrivibile dal gruppo (controllo di sicurezza `nltk/pathsec.py`). `data/nltk_data/` va resa privata con `chmod 755` prima del download (scelta di Antonio fra tre opzioni; le altre erano `~/nltk_data` e il download manuale con `curl`, che aggira il controllo);
+- `wn.lemmas(lemma, pos)` da solo non basta: in 158 casi su 155.287 restituisce sense key duplicate (forme ridotte che portano allo stesso synset, es. `abcs` → `abc`) o in più (synset che contengono la stessa parola con e senza maiuscola, es. `Earth` ed `earth`). La regola "un candidato per synset, con la prima parola del synset che coincide con il lemma" riproduce `candidatesWN30.txt` in tutti i 155.287 casi, ordine compreso.

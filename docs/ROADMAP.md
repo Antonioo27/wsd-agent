@@ -1,7 +1,7 @@
 # Roadmap
 
 Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'ha verificato.
-**Step corrente**: Fase 1. Loader XML (`corpus.py`) e loader delle gold key (`gold.py`) implementati (2026-10-15), in attesa di verifica da parte di Antonio; il prossimo step sono le utility WordNet (NLTK).
+**Step corrente**: Fase 1. Utility WordNet (`wordnet.py`) implementate (2026-10-19), in attesa di verifica da parte di Antonio; il prossimo step è il test di copertura del mapping.
 
 ## Fase 0 — Setup e comprensione
 - [x] Rilettura condivisa di `CLAUDE.md` e `docs/`; elenco dubbi aperti
@@ -11,8 +11,8 @@ Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'
 - [x] Verifica che `Scorer.java` compili e giri (serve Java)
 
 ## Fase 1 — Dati e WordNet
-- [ ] Loader del formato XML → strutture Python (frasi, istanze, lemma, PoS)
-- [ ] Loader delle gold key
+- [x] Loader del formato XML → strutture Python (frasi, istanze, lemma, PoS)
+- [x] Loader delle gold key
 - [ ] Utility WordNet 3.0 (NLTK): candidati per (lemma, PoS), mapping synset ↔ sense key
 - [ ] Test: copertura del mapping (quante gold key sono raggiungibili dai candidati generati?)
 - [ ] Statistiche descrittive dei dataset (istanze, PoS, polisemia media)

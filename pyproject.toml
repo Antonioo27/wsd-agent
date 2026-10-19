@@ -7,7 +7,9 @@ authors = [
     { name = "Antonio Lombardi" }
 ]
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "nltk==3.10.3",
+]
 
 [dependency-groups]
 dev = [
