@@ -73,29 +73,59 @@ d000.s000.t001 research%1:04:00::
 - Un'istanza può avere fino a 3 sense key corrette.
 - In ALL gli id hanno il nome del dataset come prefisso (`senseval2.d000.s000.t000`). ALL è esattamente l'unione dei cinque dataset, nell'ordine senseval2, senseval3, semeval2007, semeval2013, semeval2015.
 
-## 5. Statistiche dei dataset di valutazione
+## 5. Statistiche dei dataset
 
-| Dataset | Documenti | Frasi | Token | Istanze | Con più gold key | Candidati medi | Con un solo candidato |
-|---|---|---|---|---|---|---|---|
-| senseval2 | 3 | 242 | 5.766 | 2.282 | 103 | 5,41 | 442 |
-| senseval3 | 3 | 352 | 5.541 | 1.850 | 37 | 6,78 | 311 |
-| semeval2007 | 3 | 135 | 3.201 | 455 | 4 | 8,49 | 26 |
-| semeval2013 | 13 | 306 | 8.391 | 1.644 | 12 | 4,86 | 348 |
-| semeval2015 | 4 | 138 | 2.604 | 1.022 | 184 | 5,48 | 189 |
-| **ALL** | 26 | 1.173 | 25.503 | 7.253 | 340 | 5,84 | 1.316 |
+Le tabelle sono generate da `uv run python scripts/dataset_stats.py` (codice in `src/wsd_agent/stats.py`) e incollate senza modifiche, quindi i numeri usano la notazione inglese (virgola per le migliaia, punto per i decimali).
 
-"Token" è la somma di parole di contesto e istanze. "Candidati" sono le sense key possibili per il lemma e la PoS dell'istanza secondo `candidatesWN30.txt`.
+Significato delle colonne:
+- **Tokens**: parole di contesto più istanze.
+- **Multi-gold**: istanze con più di una gold key.
+- **Word types**: coppie (lemma, PoS) diverse fra le istanze.
+- **Sense types**: sense key diverse nel gold.
+- **Ambiguity** (amb.): numero medio di candidati per istanza, cioè di sensi possibili secondo `candidates()`.
+- **1, 2-3, …, 16+**: istanze divise per numero di candidati; "1" sono le istanze con un solo senso possibile.
 
-| Dataset | NOUN | VERB | ADJ | ADV |
+Documenti, frasi, token, istanze, word types, sense types e ambiguità coincidono con la Tabella 1 del paper; istanze e ambiguità per PoS di ALL con la Tabella 3 (verificato da `tests/test_stats.py`).
+
+### Dimensioni e varietà
+
+| Dataset | Docs | Sentences | Tokens | Instances | Multi-gold | Word types | Sense types | Ambiguity |
+|---|---|---|---|---|---|---|---|---|
+| senseval2 | 3 | 242 | 5,766 | 2,282 | 103 | 1,093 | 1,335 | 5.41 |
+| senseval3 | 3 | 352 | 5,541 | 1,850 | 37 | 977 | 1,167 | 6.78 |
+| semeval2007 | 3 | 135 | 3,201 | 455 | 4 | 330 | 375 | 8.49 |
+| semeval2013 | 13 | 306 | 8,391 | 1,644 | 12 | 751 | 827 | 4.86 |
+| semeval2015 | 4 | 138 | 2,604 | 1,022 | 184 | 512 | 659 | 5.48 |
+| ALL | 26 | 1,173 | 25,503 | 7,253 | 340 | 2,808 | 3,669 | 5.84 |
+| SemCor | 352 | 37,176 | 802,443 | 226,036 | 656 | 22,436 | 33,362 | 6.83 |
+
+### Istanze e ambiguità per PoS
+
+| Dataset | NOUN (amb.) | VERB (amb.) | ADJ (amb.) | ADV (amb.) |
 |---|---|---|---|---|
-| senseval2 | 1.066 | 517 | 445 | 254 |
-| senseval3 | 900 | 588 | 350 | 12 |
-| semeval2007 | 159 | 296 | 0 | 0 |
-| semeval2013 | 1.644 | 0 | 0 | 0 |
-| semeval2015 | 531 | 251 | 160 | 80 |
-| **ALL** | 4.300 | 1.652 | 955 | 346 |
+| senseval2 | 1,066 (4.27) | 517 (10.25) | 445 (3.65) | 254 (3.40) |
+| senseval3 | 900 (5.18) | 588 (11.08) | 350 (3.85) | 12 (1.00) |
+| semeval2007 | 159 (5.35) | 296 (10.17) | 0 | 0 |
+| semeval2013 | 1,644 (4.86) | 0 | 0 | 0 |
+| semeval2015 | 531 (4.61) | 251 (9.16) | 160 (4.20) | 80 (2.31) |
+| ALL | 4,300 (4.77) | 1,652 (10.37) | 955 (3.81) | 346 (3.07) |
+| SemCor | 87,002 (4.57) | 88,334 (10.93) | 31,753 (3.99) | 18,947 (2.84) |
 
-Questi numeri coincidono con le Tabelle 1 e 3 del paper (documenti, frasi, token, annotazioni, ambiguità, istanze per PoS).
+### Istanze per numero di candidati
+
+| Dataset | 1 | 2-3 | 4-7 | 8-15 | 16+ | Max |
+|---|---|---|---|---|---|---|
+| senseval2 | 442 (19.4%) | 617 (27.0%) | 795 (34.8%) | 320 (14.0%) | 108 (4.7%) | 49 |
+| senseval3 | 311 (16.8%) | 447 (24.2%) | 550 (29.7%) | 407 (22.0%) | 135 (7.3%) | 59 |
+| semeval2007 | 26 (5.7%) | 116 (25.5%) | 151 (33.2%) | 100 (22.0%) | 62 (13.6%) | 49 |
+| semeval2013 | 348 (21.2%) | 423 (25.7%) | 555 (33.8%) | 276 (16.8%) | 42 (2.6%) | 30 |
+| semeval2015 | 189 (18.5%) | 253 (24.8%) | 372 (36.4%) | 168 (16.4%) | 40 (3.9%) | 49 |
+| ALL | 1,316 (18.1%) | 1,856 (25.6%) | 2,423 (33.4%) | 1,271 (17.5%) | 387 (5.3%) | 59 |
+| SemCor | 38,125 (16.9%) | 56,708 (25.1%) | 61,977 (27.4%) | 53,476 (23.7%) | 15,750 (7.0%) | 59 |
+
+Due osservazioni:
+- **semeval2007**, il dev set, è il più difficile: ha l'ambiguità più alta (8,49), la quota più bassa di istanze con un solo candidato (5,7%) e la più alta di istanze con 16 o più candidati (13,6%), perché è composto per due terzi da verbi.
+- I 12 avverbi di **senseval3** hanno tutti un solo candidato (ambiguità 1,00).
 
 ## 6. Coerenza fra XML, gold e WordNet 3.0
 
@@ -244,4 +274,22 @@ Il `chmod` serve perché NLTK 3.10.3 rifiuta di scaricare in una cartella scrivi
 Il lettore va creato indicando la cartella dentro lo zip, `corpora/wordnet.zip/wordnet/`, e la cartella `data/nltk_data` deve stare in `nltk.data.path`: NLTK legge solo da percorsi che conosce.
 
 Confronto con `candidatesWN30.txt` (vedi D-007): con la regola "un candidato per synset, con la prima parola del synset che coincide con il lemma", i candidati di NLTK coincidono con quelli ufficiali in 155.287 coppie (lemma, PoS) su 155.287, ordine compreso.
+
+## 13. Copertura del mapping
+
+Per ogni istanza, le gold key sono tutte fra i candidati prodotti da `candidates()` (`tests/test_coverage.py`):
+
+| Dataset | Istanze | Coperte |
+|---|---|---|
+| senseval2 | 2.282 | 100% |
+| senseval3 | 1.850 | 100% |
+| semeval2007 | 455 | 100% |
+| semeval2013 | 1.644 | 100% |
+| semeval2015 | 1.022 | 100% |
+| ALL | 7.253 | 100% |
+| SemCor (training) | 226.036 | 100% |
+
+Il limite superiore della recall, per qualsiasi sistema che scelga fra questi candidati, è quindi 100%.
+
+Controllo negativo: con un mapping volutamente sbagliato (aggettivi senza satelliti), 371 istanze di ALL, tutte aggettivi, diventano irrisolvibili e la copertura scende al 94,9%. Sono meno delle 409 istanze con gold satellite perché 38 di queste hanno anche una gold key non satellite.
 

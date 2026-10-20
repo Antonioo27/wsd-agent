@@ -1,7 +1,7 @@
 # Roadmap
 
 Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'ha verificato.
-**Step corrente**: Fase 1. Utility WordNet (`wordnet.py`) implementate (2026-10-19), in attesa di verifica da parte di Antonio; il prossimo step è il test di copertura del mapping.
+**Step corrente**: Fase 1. Statistiche descrittive (`stats.py`, `scripts/dataset_stats.py`) implementate (2026-10-20), in attesa di verifica da parte di Antonio; poi si passa alla Fase 2 (baseline classiche).
 
 ## Fase 0 — Setup e comprensione
 - [x] Rilettura condivisa di `CLAUDE.md` e `docs/`; elenco dubbi aperti
@@ -13,8 +13,8 @@ Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'
 ## Fase 1 — Dati e WordNet
 - [x] Loader del formato XML → strutture Python (frasi, istanze, lemma, PoS)
 - [x] Loader delle gold key
-- [ ] Utility WordNet 3.0 (NLTK): candidati per (lemma, PoS), mapping synset ↔ sense key
-- [ ] Test: copertura del mapping (quante gold key sono raggiungibili dai candidati generati?)
+- [x] Utility WordNet 3.0 (NLTK): candidati per (lemma, PoS), mapping synset ↔ sense key
+- [x] Test: copertura del mapping (quante gold key sono raggiungibili dai candidati generati?)
 - [ ] Statistiche descrittive dei dataset (istanze, PoS, polisemia media)
 
 ## Fase 2 — Baseline classiche

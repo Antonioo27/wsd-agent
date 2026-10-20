@@ -94,3 +94,17 @@ Ogni decisione significativa di design viene registrata qui. Formato:
 **Conseguenze**:
 - NLTK 3.10.3 rifiuta di scaricare in una cartella scrivibile dal gruppo (controllo di sicurezza `nltk/pathsec.py`). `data/nltk_data/` va resa privata con `chmod 755` prima del download (scelta di Antonio fra tre opzioni; le altre erano `~/nltk_data` e il download manuale con `curl`, che aggira il controllo);
 - `wn.lemmas(lemma, pos)` da solo non basta: in 158 casi su 155.287 restituisce sense key duplicate (forme ridotte che portano allo stesso synset, es. `abcs` → `abc`) o in più (synset che contengono la stessa parola con e senza maiuscola, es. `Earth` ed `earth`). La regola "un candidato per synset, con la prima parola del synset che coincide con il lemma" riproduce `candidatesWN30.txt` in tutti i 155.287 casi, ordine compreso.
+
+## D-008 — Statistiche descrittive: modulo + script (2026-10-20)
+**Contesto**: le statistiche dei dataset servono per il report e, con le stesse suddivisioni (per PoS e per numero di candidati), per l'analisi dei risultati in Fase 4.
+**Opzioni considerate**:
+- A. **Modulo + script**: `src/wsd_agent/stats.py` calcola, `scripts/dataset_stats.py` stampa tabelle Markdown. Pro: funzioni testate contro il paper, riusabili. Contro: due file.
+- B. **Solo uno script**. Pro: il più semplice. Contro: niente test; da riscrivere in Fase 4.
+- C. **Notebook Jupyter**. Pro: visivo. Contro: difficile da testare, nuova dipendenza, confronto in git scomodo.
+
+**Decisione**: A.
+**Motivazione**: le suddivisioni per PoS e per numero di candidati torneranno nell'analisi degli errori.
+**Conseguenze**:
+- definizioni come in Raganato et al. (2017): *word types* = coppie (lemma, PoS) diverse; *sense types* = sense key diverse nel gold; ambiguità = candidati totali / istanze. Verificate contro le Tabelle 1 e 3 del paper (`tests/test_stats.py`);
+- fasce di polisemia: 1, 2-3, 4-7, 8-15, 16+ candidati;
+- nasce la cartella `scripts/` per i comandi da lanciare a mano.
