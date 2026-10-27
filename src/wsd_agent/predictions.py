@@ -139,7 +139,7 @@ def run_scorer(gold_path: str | Path, predictions_path: str | Path) -> tuple[Sco
     return parse_scorer_output(output), output
 
 
-def _git_state() -> dict[str, str | bool | None]:
+def git_state() -> dict[str, str | bool | None]:
     """Current commit and whether the working tree has uncommitted changes."""
     try:
         commit = subprocess.run(
@@ -190,7 +190,7 @@ def save_run(
             "wsd_agent": version("wsd-agent"),
             "nltk": version("nltk"),
             "java": java_version(),
-            **_git_state(),
+            **git_state(),
         },
     }
     (run_dir / "config.json").write_text(

@@ -1,7 +1,7 @@
 # Roadmap
 
 Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'ha verificato.
-**Step corrente**: Fase 2. Similarità semantica: Lesk esteso + embeddings del paper (`lesk_emb.py`) implementato (2026-10-27), in attesa di verifica da parte di Antonio; il prossimo step è Naive Bayes su SemCor.
+**Step corrente**: Fase 2, tabella dei risultati delle baseline: lo script `run_baselines.py --results-md` è pronto (2026-10-27); manca il run citabile dopo il commit di Antonio, che genera `docs/RESULTS.md`.
 
 ## Fase 0 — Setup e comprensione
 - [x] Rilettura condivisa di `CLAUDE.md` e `docs/`; elenco dubbi aperti
@@ -22,8 +22,8 @@ Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'
 - [x] MFS / WordNet first sense
 - [x] Simplified Lesk
 - [x] Extended Lesk (e varianti)
-- [ ] Similarità semantica contesto ↔ gloss (embeddings)
-- [ ] Naive Bayes supervisionato su SemCor
+- [x] Similarità semantica contesto ↔ gloss (embeddings)
+- [x] Naive Bayes supervisionato su SemCor
 - [ ] Tabella risultati baseline (scorer ufficiale)
 
 ## Fase 3 — LLM e agente LangGraph

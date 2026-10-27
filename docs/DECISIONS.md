@@ -255,3 +255,22 @@ Estendere aumenta le coincidenze ma peggiora l'F1. Due correzioni provate e scar
 - `Document.instances()` in `corpus.py`, perché il contesto è il documento;
 - sentence-transformers e PyTorch (CPU) restano installati per il tool di similarità dell'agente (Fase 3), non usati dalle baseline;
 - per l'agente: combinare un indizio di significato e uno di frequenza batte entrambi, ed è ciò che l'LLM dovrà fare con i tool.
+
+## D-014 — Naive Bayes su SemCor, in versione minima (2026-10-27)
+**Contesto**: il paper non riporta Naive Bayes. Opzioni: (A) versione minima, con scelte fissate subito, più i sistemi supervisionati del paper come righe di riferimento; (B) niente Naive Bayes, solo le righe del paper; (C) versione completa con varianti esplorate.
+**Decisione**: A.
+**Motivazione**: è il metodo supervisionato delle slide del corso sulla WSD; costa poco perché riusa il conteggio su SemCor dell'MFS; il tempo resta per la Fase 3.
+
+**Il metodo** (`src/wsd_agent/naive_bayes.py`): ŝ = argmax log P(s) + Σⱼ log P(fⱼ | s), con P(s) = count(s, w) / count(w) e P(fⱼ | s) = (count(fⱼ, s) + 1) / (count(s) + |V|). Senza contesto si riduce all'MFS.
+
+**Scelte** (fissate con Antonio):
+1. feature: lemmi delle parole di contenuto della frase, senza stopword NLTK né la parola stessa, ognuna una volta (il contesto di Simplified Lesk);
+2. smoothing +1, **ignorando le parole mai viste con quel lemma in SemCor**. Con lo smoothing "da manuale" ogni parola mai vista favorisce i sensi con pochi esempi (denominatore più piccolo): su *reported* sceglierebbe il #3, senza alcun indizio a favore. Dev set, con ripiego sul primo senso per i lemmi mai visti: 38,5 senza la correzione, 57,8 con; con +0,1 invece di +1: 54,1;
+3. tutte le sense key delle righe di SemCor;
+4. lemmi mai visti in SemCor: come l'MFS (un solo candidato → quello; altrimenti nessuna risposta), così la differenza con l'MFS misura solo il contributo del contesto;
+5. sensi mai visti in SemCor: P(s) = 0, mai scelti;
+6. pareggi: il senso che viene prima in WordNet.
+
+**Risultati** (scorer ufficiale): senseval2 66,5; senseval3 67,6; semeval2007 57,0; semeval2013 63,5; semeval2015 67,9; **ALL 65,7** (P 66,8, R 64,7, 7.031 risposte). Rispetto all'MFS (64,8 su ALL, stesse risposte date) il contesto aggiunge 0,9 punti.
+
+**Righe di riferimento del paper**: IMS, IMS-s+emb e Context2Vec addestrati su SemCor, valutati con il nostro scorer dai file di `Output_Systems_ALL/` (per ogni dataset, le righe con il suo prefisso). Le 18 F1 coincidono con le Tabelle 2 e 4 (ALL: 68,4, 69,6, 69,0).
