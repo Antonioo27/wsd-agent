@@ -9,6 +9,8 @@ authors = [
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "nltk==3.10.3",
+    "sentence-transformers==6.2.0",
+    "torch==2.14.1",
 ]
 
 [dependency-groups]
@@ -22,3 +24,12 @@ build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# PyTorch CPU-only build (no GPU on this machine): docs.astral.sh/uv/guides/integration/pytorch/
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }

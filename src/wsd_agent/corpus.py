@@ -48,6 +48,19 @@ class Document:
     id: str
     sentences: tuple[Sentence, ...]
 
+    def instances(self) -> Iterator["Instance"]:
+        for sentence in self.sentences:
+            for index, token in enumerate(sentence.tokens):
+                if token.instance_id is not None:
+                    yield Instance(
+                        id=token.instance_id,
+                        lemma=token.lemma,
+                        pos=token.pos,
+                        text=token.text,
+                        index=index,
+                        sentence=sentence,
+                    )
+
 
 @dataclass(frozen=True)
 class Instance:
@@ -71,17 +84,8 @@ class Corpus:
             yield from document.sentences
 
     def instances(self) -> Iterator[Instance]:
-        for sentence in self.sentences():
-            for index, token in enumerate(sentence.tokens):
-                if token.instance_id is not None:
-                    yield Instance(
-                        id=token.instance_id,
-                        lemma=token.lemma,
-                        pos=token.pos,
-                        text=token.text,
-                        index=index,
-                        sentence=sentence,
-                    )
+        for document in self.documents:
+            yield from document.instances()
 
 
 def load_corpus(path: str | Path) -> Corpus:

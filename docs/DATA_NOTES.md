@@ -307,3 +307,34 @@ Il limite superiore della recall, per qualsiasi sistema che scelga fra questi ca
 
 Controllo negativo: con un mapping volutamente sbagliato (aggettivi senza satelliti), 371 istanze di ALL, tutte aggettivi, diventano irrisolvibili e la copertura scende al 94,9%. Sono meno delle 409 istanze con gold satellite perché 38 di queste hanno anche una gold key non satellite.
 
+## 14. Vettori distribuzionali di Basile et al. (per Leskext+emb, D-013)
+
+| | |
+|---|---|
+| File | `data/basile_dsm/termvectors_en.bin` |
+| Fonte | link del README di github.com/pippokill/lesk-wsd-dsm: https://www.dropbox.com/s/e32sqrbz51zfz4x/termvectors_en.bin?dl=1 |
+| Dimensione | 160.876.526 byte |
+| SHA-256 | `0ac9a4de485a5ae592ecc48f1f6d69b4bbfc5d87b6203c12abacdb29e86672f7` |
+| Scaricato il | 27 ottobre 2026 |
+| Contenuto | 100.000 parole in minuscolo (forme flesse, non lemmi: ci sono sia *deposit* sia *deposits*), vettori di 400 numeri già normalizzati a lunghezza 1 |
+
+Formato (dal loro `LuceneVectorStore.java`): una stringa `-dimensions`, un intero a 4 byte con la lunghezza dei vettori, poi fino alla fine del file una parola seguita dal suo vettore. Le stringhe sono una lunghezza in formato "variable int" (7 bit per byte) più i byte UTF-8; i numeri sono float a 32 bit big-endian. La lettura consuma il file fino all'ultimo byte.
+
+Discrepanza: l'articolo (Basile et al. 2014, sez. 4.1) descrive vettori LSA a 200 dimensioni calcolati sul British National Corpus; questo file ne ha 400. È il modello indicato dal loro codice, ma non è verificabile che sia quello usato nell'articolo o nel paper del framework.
+
+```bash
+mkdir -p data/basile_dsm
+curl -L --fail -o data/basile_dsm/termvectors_en.bin "https://www.dropbox.com/s/e32sqrbz51zfz4x/termvectors_en.bin?dl=1"
+```
+
+## 15. Modelli Sentence-BERT (per la Fase 3)
+
+Installati e scaricati durante lo step degli embeddings, non usati dalle baseline: serviranno al tool di similarità dell'agente previsto dal brief. Sono in `data/hf_models/` (505 MB), alla revisione fissata:
+
+| Modello | Revisione | Pesi | Dimensioni del vettore |
+|---|---|---|---|
+| `sentence-transformers/all-MiniLM-L6-v2` | `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` | 90.868.376 byte | 384 |
+| `sentence-transformers/all-mpnet-base-v2` | `e8c3b32edf5434bc2275fc9bab85f82640a19130` | 437.971.872 byte | 768 |
+
+Si caricano con `SentenceTransformer("sentence-transformers/<nome>", revision=<revisione>, cache_folder="data/hf_models", device="cpu")`. PyTorch è la versione solo-CPU (indice `pytorch-cpu` in `pyproject.toml`).
+

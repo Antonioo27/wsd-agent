@@ -104,3 +104,77 @@ def test_ties_go_to_the_earlier_wordnet_sense(lesk):
     overlaps = [len(s.overlap) for s in lesk.scores(instance)]
     assert overlaps[1] == overlaps[4] == 1  # sense #2 and sense #5
     assert lesk.sense_for(instance) == "bank%1:14:00::"
+
+
+# --- Extended Lesk ----------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def idf():
+    from wsd_agent.lesk import gloss_idf
+
+    return gloss_idf(load_wordnet(), load_stopwords())
+
+
+def test_gloss_idf_weights_rare_words_more(idf):
+    assert round(idf["mortgage"], 2) == 8.34
+    assert round(idf["make"], 2) == 3.32
+    assert idf["mortgage"] > idf["deposit"] > idf["person"] > idf["make"]
+
+
+def test_extended_signature_adds_hypernyms_and_hyponyms():
+    from wsd_agent.lesk import ExtendedLesk
+
+    wn = load_wordnet()
+    simple, extended = SimplifiedLesk(wn, load_stopwords()), ExtendedLesk(wn, load_stopwords())
+    bank = make_instance(BANK_SENTENCE, 1)
+    financial = simple.scores(bank)[1].candidate
+    assert len(simple.signature(financial)) == 21
+    assert len(extended.signature(financial)) == 104
+    # "loan" comes from a hyponym: commercial bank "... accepts demand deposits and makes loans".
+    assert "loan" not in simple.signature(financial)
+    assert "loan" in extended.signature(financial)
+    assert simple.signature(financial) <= extended.signature(financial)
+
+
+def test_extended_lesk_abstains_without_overlap():
+    from wsd_agent.lesk import ExtendedLesk
+
+    extended = ExtendedLesk(load_wordnet(), load_stopwords())
+    # No content word in common with any sense of a polysemous word: no answer.
+    words = [("bank", "bank", "NOUN"), ("xyzzy", "xyzzy", "NOUN")]
+    assert extended.sense_for(make_instance(words, 0)) is None
+    # A single candidate is still answered ("clothes" has one sense).
+    words = [("clothes", "clothes", "NOUN"), ("xyzzy", "xyzzy", "NOUN")]
+    assert extended.sense_for(make_instance(words, 0)) == "clothes%1:06:00::"
+
+
+def test_idf_scores_are_sums_of_weights(idf):
+    from wsd_agent.lesk import ExtendedLesk
+
+    extended = ExtendedLesk(load_wordnet(), load_stopwords(), idf)
+    scores = extended.scores(make_instance(BANK_SENTENCE, 1))
+    for s in scores:
+        assert s.score == pytest.approx(sum(idf[w] for w in s.overlap))
+
+
+@pytest.mark.skipif(not SE07.exists(), reason="dataset not downloaded")
+def test_extended_lesk_on_the_dev_set(idf, tmp_path):
+    import shutil
+
+    from wsd_agent.lesk import ExtendedLesk
+    from wsd_agent.predictions import Score, run_scorer, write_predictions
+
+    if shutil.which("java") is None:
+        pytest.skip("Java not available")
+    wn, stopwords = load_wordnet(), load_stopwords()
+    instances = list(load_corpus(SE07).instances())
+    gold = SE07.with_name("semeval2007.gold.key.txt")
+    for system, expected in [
+        (ExtendedLesk(wn, stopwords), Score(41.6, 28.1, 33.6)),
+        (ExtendedLesk(wn, stopwords, idf), Score(40.3, 27.3, 32.5)),
+    ]:
+        predictions = system.predict(instances)
+        assert len(predictions) == 308  # 147 abstentions
+        write_predictions(predictions, tmp_path / "p.key")
+        assert run_scorer(gold, tmp_path / "p.key")[0] == expected

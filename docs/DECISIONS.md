@@ -177,3 +177,81 @@ Ogni decisione significativa di design viene registrata qui. Formato:
 **Risultati** (scorer ufficiale; il paper non riporta il Simplified Lesk): senseval2 64,3; senseval3 60,8; semeval2007 52,1; semeval2013 61,3; semeval2015 65,9; **ALL 62,2**.
 
 **Analisi su ALL**: delle 5.937 istanze con più candidati, 3.947 (66%) non hanno nessuna parola in comune con alcun senso e ricevono il primo senso; delle 1.990 con sovrapposizioni, 1.800 si decidono su una sola parola. Dove la risposta di Lesk è diversa dal primo senso (1.342 istanze) ha ragione Lesk in 317 casi e il primo senso in 537: il saldo, −220 istanze, è esattamente la differenza fra 65,2 e 62,2.
+
+## D-012 — Extended Lesk (2026-10-27)
+**Contesto**: estendere la firma di Simplified Lesk con le definizioni dei synset collegati, come il Lesk esteso del paper (Banerjee e Pedersen 2003, con pesi tf-idf). Le varianti sono state confrontate solo sul dev set (semeval2007).
+
+**Prove sul dev set** (F1 con ripiego sul primo senso; riferimento: primo senso 55,2, Simplified Lesk 52,1):
+
+| Firma | Istanze ambigue con coincidenze | Conteggio | Pesi idf |
+|---|---|---|---|
+| Solo il senso | 161 / 429 | 52,1 | 52,3 |
+| + iperonimi | 207 / 429 | 47,7 | — |
+| + iperonimi e iponimi | 282 / 429 | 48,8 | 47,9 |
+| + tutte le relazioni | 287 / 429 | 48,8 | 47,3 |
+
+Estendere aumenta le coincidenze ma peggiora l'F1. Due correzioni provate e scartate: dividere il punteggio per la lunghezza della firma (peggiora, fino a 40,9); abbandonare il primo senso solo con almeno 2 o 3 parole in comune (si avvicina a 55,2 solo perché Lesk smette di decidere). In ogni configurazione, quando Lesk sceglie un senso diverso dal primo ha ragione meno spesso del primo senso (con iperonimi e iponimi: 36 contro 65).
+
+**Scelte di Antonio** (opzioni scartate fra parentesi):
+1. **Relazioni**: iperonimi e iponimi, comprese le istanze (non tutte le relazioni, non solo gli iperonimi).
+2. **Pesi**: due varianti, conteggio e idf (non una sola). idf(w) = log(N / df(w)), con N = 117.659 synset e df(w) = numero di definizioni (con esempi) che contengono w.
+3. **Soglia**: nessuna.
+4. **Confronto**: firma estesa contro le parole della frase (non l'originale di Banerjee e Pedersen, che estende anche le parole del contesto con le definizioni di tutti i loro sensi: più indizi, ma rumore dai sensi sbagliati e centinaia di confronti per istanza).
+5. **Senza ripiego**: se nessun senso ha parole in comune, nessuna risposta (salvo un solo candidato). È la variante confrontabile con il Lesk esteso del paper, che si astiene; quella con ripiego non è tenuta.
+
+**Risultati** (scorer ufficiale):
+
+| Dataset | Conteggio | idf | Paper (Lesk esteso) |
+|---|---|---|---|
+| senseval2 | 50,4 | 49,1 | 50,6 |
+| senseval3 | 44,3 | 43,1 | 44,5 |
+| semeval2007 | 33,6 | 32,5 | 32,0 |
+| semeval2013 | 52,6 | 50,4 | 53,6 |
+| semeval2015 | 52,1 | 50,6 | 51,0 |
+| ALL | 48,6 (P 61,4, R 40,2) | 47,1 | 48,7 (P 55,1, R 43,7) |
+
+**Conseguenze**:
+- codice in `src/wsd_agent/lesk.py` (`ExtendedLesk`, `gloss_idf`); Simplified Lesk resta con il ripiego sul primo senso (D-011);
+- l'F1 è vicina a quella del paper, ma non è lo stesso sistema: il paper risponde a 5.755 istanze, noi a 4.746, con precision più alta e recall più bassa. Il codice del paper non è disponibile, quindi non è riproducibile risposta per risposta;
+- i pesi idf peggiorano su tutti i dataset;
+- le firme estese restano materiale utile per l'agente (Fase 3): un LLM può valutare una coincidenza invece di contarla.
+
+## D-013 — Similarità semantica: il Lesk esteso + embeddings del paper (2026-10-27)
+**Contesto**: lo step "similarità semantica contesto ↔ gloss" della roadmap. Prima prova, sul dev set: Sentence-BERT da solo (frase contro definizione, coseno). F1 da 40,0 (MiniLM, sola definizione) a 44,0 (MPNet, definizione + esempi), contro 55,2 del primo senso: la sola somiglianza ignora quanto un senso è comune.
+
+**Opzioni considerate**: (A) solo embeddings; (B) embeddings più una variante combinata con la frequenza dei sensi; (C) solo la variante combinata; poi, su richiesta di Antonio, (D) **solo il metodo del paper**, il "Lesk esteso + embeddings" (Leskext+emb, Basile, Caputo e Semeraro, COLING 2014), che combina proprio somiglianza e frequenza.
+
+**Decisione**: D. Per i vettori, (A) quelli originali del loro repository (scartati: Sentence-BERT, che non è il loro metodo; vettori pubblici word2vec/GloVe). Per il contesto, (A) il documento intero, la loro configurazione migliore (scartata: la frase).
+**Motivazione**: scelta di Antonio: riprodurre il metodo del paper.
+
+**Il metodo** (`src/wsd_agent/lesk_emb.py`), dall'articolo e dal loro codice (`RevisedLesk.java`), dove l'articolo non dice abbastanza:
+- definizione estesa: definizione del senso (peso 2) + definizioni di tutti i synset collegati a distanza 1, tranne i contrari (peso 1); ogni parola pesa h × IGF × peso, con IGF = 1 + log₂(|S| / gf), calcolato fra i sensi della parola;
+- vettore della definizione = somma pesata dei vettori delle parole; vettore del contesto = somma dei vettori delle parole di contenuto del documento, senza la parola da disambiguare; entrambi normalizzati;
+- punteggio = 0,5 × coseno + 0,5 × p(s | w), con p(s | w) = (t + 1) / (#w + |S|) sui conteggi di WordNet;
+- come nel loro codice: parole così come sono scritte, in minuscolo (i vettori sono indicizzati per forma, non per lemma); solo le 33 stopword di Lucene 3.6.
+
+**Differenze inevitabili dal sistema del paper**:
+- niente BabelNet (licenza; il loro codice usa BabelNet 1.1): solo le definizioni di WordNet, non quelle di Wikipedia, e le relazioni di WordNet;
+- usiamo la sola definizione del synset, senza esempi, assumendo che le "glosse" di BabelNet per WordNet siano le definizioni (non verificato);
+- vettori: il file del loro repository ha 400 dimensioni, l'articolo ne descrive 200;
+- la loro probabilità per gli aggettivi tratta separatamente principali e satelliti; noi li consideriamo insieme;
+- la tokenizzazione di Lucene è approssimata con un'espressione regolare.
+
+**Risultati** (scorer ufficiale, risponde sempre):
+
+| Dataset | Nostro | Paper |
+|---|---|---|
+| senseval2 | 70,4 | 63,0 |
+| senseval3 | 66,4 | 63,7 |
+| semeval2007 | 56,5 | 56,7 |
+| semeval2013 | 67,5 | 66,2 |
+| semeval2015 | 70,1 | 64,6 |
+| ALL | **67,8** | 63,7 |
+
+**Analisi su ALL**: contesto = frase 66,8; contesto = 5 parole per lato (il default del loro codice) 66,5; solo somiglianza 54,0; solo frequenza 65,1 (≈ primo senso). Il contesto spiega circa 1,3 punti della differenza con il paper; il resto non è verificabile (BabelNet, versione dei vettori). È la prima baseline sopra il primo senso (+2,6), e solo grazie alla combinazione: la somiglianza da sola è molto sotto, la frequenza da sola è il primo senso.
+
+**Conseguenze**:
+- nuova dipendenza di dati: `data/basile_dsm/termvectors_en.bin` (sezione 14 di `DATA_NOTES.md`);
+- `Document.instances()` in `corpus.py`, perché il contesto è il documento;
+- sentence-transformers e PyTorch (CPU) restano installati per il tool di similarità dell'agente (Fase 3), non usati dalle baseline;
+- per l'agente: combinare un indizio di significato e uno di frequenza batte entrambi, ed è ciò che l'LLM dovrà fare con i tool.
