@@ -6,7 +6,7 @@ Progetto d'esame del corso di Natural Language Processing (prof. Fabio Tamburini
 
 ## Stato
 
-Il progetto è nella fase di setup (Fase 0 della [roadmap](docs/ROADMAP.md)). Al momento il repository contiene l'ambiente di sviluppo e la documentazione; non ci sono ancora risultati.
+Fasi 0 e 1 della [roadmap](docs/ROADMAP.md) completate: ambiente, dati verificati, lettura dei dataset e delle risposte corrette, candidati WordNet 3.0 (identici a quelli ufficiali del framework), statistiche dei dataset. In corso la Fase 2 (baseline classiche); non ci sono ancora risultati.
 
 ## Idea
 
@@ -28,14 +28,15 @@ La valutazione usa il [WSD Unified Evaluation Framework](http://lcl.uniroma1.it/
 git clone https://github.com/Antonioo27/wsd-agent.git
 cd wsd-agent
 uv sync            # crea .venv/ con le versioni fissate in uv.lock
-uv run pytest      # atteso: 2 passed
+uv run pytest      # i test sui dati veri vengono saltati finché data/ non è scaricata
 ```
 
 ## Struttura
 
 | Percorso | Contenuto |
 |---|---|
-| `src/wsd_agent/` | Il pacchetto Python (per ora vuoto) |
+| `src/wsd_agent/` | Il pacchetto Python: `corpus.py` (file XML), `gold.py` (risposte corrette), `wordnet.py` (candidati), `stats.py` (statistiche) |
+| `scripts/` | Comandi da lanciare a mano, es. `uv run python scripts/dataset_stats.py` |
 | `tests/` | Test con pytest |
 | `docs/` | Specifica, roadmap, registro delle decisioni, appunti |
 | `pyproject.toml`, `uv.lock` | Dipendenze dirette e lockfile completo |

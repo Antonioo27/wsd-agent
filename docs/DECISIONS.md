@@ -108,3 +108,25 @@ Ogni decisione significativa di design viene registrata qui. Formato:
 - definizioni come in Raganato et al. (2017): *word types* = coppie (lemma, PoS) diverse; *sense types* = sense key diverse nel gold; ambiguità = candidati totali / istanze. Verificate contro le Tabelle 1 e 3 del paper (`tests/test_stats.py`);
 - fasce di polisemia: 1, 2-3, 4-7, 8-15, 16+ candidati;
 - nasce la cartella `scripts/` per i comandi da lanciare a mano.
+
+## D-009 — Run: una cartella per run, scorer ufficiale lanciato da Python (2026-10-27)
+**Contesto**: ogni sistema deve salvare le sue risposte nel formato dello scorer ed essere valutato; `CLAUDE.md` chiede di registrare configurazione, versioni e data di ogni run.
+
+**Organizzazione dei run in `results/`**:
+- A. **Una cartella per run** (`predictions.key`, `score.txt`, `config.json`). Pro: ogni run è completo e autonomo. Contro: molte cartelle col tempo.
+- B. **File piatti più un registro CSV**. Pro: tutto in vista. Contro: le configurazioni complesse stanno male in una riga; rilanciare sovrascrive.
+- C. **Solo il file delle predizioni**. Pro: minimo. Contro: non rispetta `CLAUDE.md`.
+
+**Come chiamare lo scorer**:
+- A. **Lanciare `Scorer.java` da Python**. Pro: numeri ufficiali. Contro: serve Java; una sola cifra decimale.
+- B. **Riscriverlo in Python**. Pro: veloce, più decimali, suddivisioni per PoS. Contro: va verificato contro l'ufficiale e non lo sostituisce.
+- C. **Entrambi**. Contro: lavoro in più che serve solo in Fase 4.
+
+**Decisione**: A + A.
+**Motivazione**: run tracciabili uno per uno; i numeri vengono sempre dallo scorer ufficiale.
+**Conseguenze**:
+- codice in `src/wsd_agent/predictions.py`; cartelle `results/<data>_<ora>_<sistema>_<dataset>/` (l'ora evita di sovrascrivere un run rilanciato lo stesso giorno);
+- `config.json` registra sistema, dataset, parametri, punteggio, data e versioni (Python, pacchetto, NLTK, Java, commit git e se c'erano modifiche non committate, `git_dirty`). I run da citare nel report vanno fatti con `git_dirty: false`;
+- lo scorer viene compilato da solo in `build/scorer/` se manca, con `--release` pari alla versione del `java` installato;
+- un output dello scorer con `NaN` o con righe "not complete" è trattato come errore, non come punteggio;
+- uno scorer Python, verificato contro quello ufficiale, si valuterà in Fase 4 per le suddivisioni per PoS e polisemia.

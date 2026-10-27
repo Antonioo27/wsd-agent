@@ -1,7 +1,7 @@
 # Roadmap
 
 Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'ha verificato.
-**Step corrente**: Fase 1. Statistiche descrittive (`stats.py`, `scripts/dataset_stats.py`) implementate (2026-10-20), in attesa di verifica da parte di Antonio; poi si passa alla Fase 2 (baseline classiche).
+**Step corrente**: Fase 2. Writer delle predizioni e run di prova (`predictions.py`, `scripts/trial_run.py`) implementati (2026-10-27), in attesa di verifica da parte di Antonio; il prossimo step è la baseline MFS / WordNet first sense.
 
 ## Fase 0 — Setup e comprensione
 - [x] Rilettura condivisa di `CLAUDE.md` e `docs/`; elenco dubbi aperti
@@ -15,7 +15,7 @@ Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'
 - [x] Loader delle gold key
 - [x] Utility WordNet 3.0 (NLTK): candidati per (lemma, PoS), mapping synset ↔ sense key
 - [x] Test: copertura del mapping (quante gold key sono raggiungibili dai candidati generati?)
-- [ ] Statistiche descrittive dei dataset (istanze, PoS, polisemia media)
+- [x] Statistiche descrittive dei dataset (istanze, PoS, polisemia media)
 
 ## Fase 2 — Baseline classiche
 - [ ] Writer delle predizioni nel formato dello scorer + run di prova
