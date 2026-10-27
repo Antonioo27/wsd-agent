@@ -35,13 +35,20 @@ class Candidate:
     lemma_names: tuple[str, ...]  # all words of the synset (synonyms)
 
 
+def use_nltk_data(data_dir: str | Path = DEFAULT_DATA_DIR) -> None:
+    """Make NLTK look for its data in data_dir first.
+
+    NLTK only reads from folders listed in nltk.data.path.
+    """
+    data_dir = str(Path(data_dir).resolve())
+    if data_dir not in nltk.data.path:
+        nltk.data.path.insert(0, data_dir)
+
+
 @lru_cache(maxsize=None)
 def load_wordnet(data_dir: str | Path = DEFAULT_DATA_DIR) -> WordNetCorpusReader:
     """Open WordNet from data_dir (the folder passed to nltk.download)."""
-    data_dir = str(Path(data_dir).resolve())
-    # NLTK only reads from folders listed in nltk.data.path.
-    if data_dir not in nltk.data.path:
-        nltk.data.path.insert(0, data_dir)
+    use_nltk_data(data_dir)
     root = nltk.data.find("corpora/wordnet.zip/wordnet/")
     with warnings.catch_warnings():
         # Without the multilingual data NLTK warns at load time; we only use English.

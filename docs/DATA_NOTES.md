@@ -271,6 +271,20 @@ uv run python -c "import nltk; nltk.download('wordnet', download_dir='data/nltk_
 
 Il `chmod` serve perché NLTK 3.10.3 rifiuta di scaricare in una cartella scrivibile dal gruppo (vedi D-007).
 
+Lista di stopword di NLTK (per Simplified Lesk, D-011), scaricata il 27 ottobre 2026 nella stessa cartella:
+
+| | |
+|---|---|
+| Pacchetto | `stopwords` di NLTK (NLTK lo scompatta anche in `data/nltk_data/corpora/stopwords/`) |
+| Dimensione | 37.733 byte |
+| MD5 (pubblicato nell'indice di NLTK) | `16da2726eaacf9c9982f68b054445604` |
+| SHA-256 (pubblicato nell'indice di NLTK) | `48c0e52d8b52546e827f53761fb30300c0ab94f70660d28bd65ba0a86270946b` |
+| Lista inglese | 198 parole, fra cui *be*, *have*, *do*, *can*, *will* |
+
+```bash
+uv run python -c "import nltk; nltk.download('stopwords', download_dir='data/nltk_data', raise_on_error=True)"
+```
+
 Il lettore va creato indicando la cartella dentro lo zip, `corpora/wordnet.zip/wordnet/`, e la cartella `data/nltk_data` deve stare in `nltk.data.path`: NLTK legge solo da percorsi che conosce.
 
 Confronto con `candidatesWN30.txt` (vedi D-007): con la regola "un candidato per synset, con la prima parola del synset che coincide con il lemma", i candidati di NLTK coincidono con quelli ufficiali in 155.287 coppie (lemma, PoS) su 155.287, ordine compreso.

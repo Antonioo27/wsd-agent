@@ -130,3 +130,50 @@ Ogni decisione significativa di design viene registrata qui. Formato:
 - lo scorer viene compilato da solo in `build/scorer/` se manca, con `--release` pari alla versione del `java` installato;
 - un output dello scorer con `NaN` o con righe "not complete" è trattato come errore, non come punteggio;
 - uno scorer Python, verificato contro quello ufficiale, si valuterà in Fase 4 per le suddivisioni per PoS e polisemia.
+
+## D-010 — Baseline MFS su SemCor: riproduzione esatta del paper (2026-10-27)
+**Contesto**: l'MFS calcolato su SemCor richiede tre scelte che il paper non descrive: cosa fare con i lemmi mai visti in SemCor, come contare le righe di SemCor con più gold key, come sciogliere i pareggi. Le abbiamo ricostruite confrontando le nostre risposte con `Output_Systems_ALL/MFS_semcor.key`.
+
+**Lemmi mai visti in SemCor** (670 istanze di ALL), punteggi su ALL con lo scorer ufficiale:
+- A. **Come il paper**: un solo candidato → quello; più candidati → nessuna risposta (448 risposte, 222 astensioni). F1 64,8.
+- B. **Astensione su tutti**. F1 60,4.
+- C. **Ripiego sul primo senso di WordNet**. F1 65,5.
+
+**Righe con più gold key**: contare tutte le sense key della riga (con questo conteggio la risposta del paper è sempre fra i sensi più frequenti) oppure solo la prima (18 risposte del paper non sarebbero fra i più frequenti).
+
+**Pareggi** (190 istanze di ALL), quante scelte del paper riproduce ciascuna regola:
+
+| Regola | Pareggi riprodotti |
+|---|---|
+| Ordine di WordNet | 78 / 190 |
+| Ordine alfabetico delle sense key (min / max) | 87 / 96 |
+| Prima / ultima apparizione in SemCor | 73 / 104 |
+| Ordine di una `HashMap` di Java (primo / ultimo massimo) | 72 / 106 |
+| **Ordine di un dizionario di CPython 2.7, primo massimo** | **190 / 190** |
+
+**Decisione**: A, senza parametri; tutte le sense key; pareggi con l'ordine di un dizionario di CPython 2.7.
+**Motivazione**: scelta di Antonio: riprodurre esattamente il sistema del paper.
+**Conseguenze**:
+- codice in `src/wsd_agent/baselines.py` (`SemCorMFS`, `wn_first_sense`); la classe `_Python2DictOrder` riproduce la funzione di hash delle stringhe e la tabella di un dizionario di CPython 2.7 (64 bit);
+- le risposte su ALL sono identiche a `MFS_semcor.key` (7.031 su 7.031) e quelle del primo senso a `WNFirstsense.key` (7.253 su 7.253), verificato da `tests/test_baselines.py`;
+- su ALL: MFS P 65,9, R 63,8, F1 64,8; primo senso di WordNet F1 65,2, come la Tabella 4 del paper;
+- il paper usava quindi, con ogni probabilità, un programma in Python 2: è una deduzione dai dati, non un'informazione del paper;
+- la variante C (ripiego sul primo senso) non è implementata; se servirà come fallback dell'agente si deciderà in Fase 3.
+
+## D-011 — Simplified Lesk (2026-10-27)
+**Contesto**: il Simplified Lesk delle slide lascia aperti alcuni dettagli che cambiano il risultato.
+**Scelte di Antonio** (opzioni scartate fra parentesi):
+1. **Lemmi** da entrambe le parti (non le parole così come sono scritte).
+2. **Parole ignorate**: la lista di stopword inglesi di NLTK (198 parole); in più il contesto contiene solo le parole marcate dal dataset come NOUN, VERB, ADJ, ADV (non una lista scritta da noi).
+3. **Contesto**: la frase (non una finestra di k parole, né le frasi vicine).
+4. **Sovrapposizione**: numero di parole diverse in comune (non contando le ripetizioni).
+5. **Pareggi e zero sovrapposizioni**: vince il senso che viene prima nell'ordine di WordNet, quindi senza sovrapposizioni la risposta è il primo senso (non l'MFS su SemCor, che si astiene su 222 istanze).
+
+**Dettagli di implementazione** (`src/wsd_agent/lesk.py`):
+- nelle definizioni non conosciamo la categoria grammaticale delle parole, e `morphy()` senza categoria prova prima il nome e si ferma: *was* → *wa*, *costs* resta *costs*. Ogni parola delle definizioni è quindi sostituita da tutte le sue forme base (nome, verbo, aggettivo, avverbio) più sé stessa;
+- il lemma da disambiguare è tolto dalle firme: molti esempi contengono la parola stessa ("The team **reported** …") e darebbero un punto a ogni senso che la contiene;
+- i lemmi di più parole del dataset (es. `point_out`) restano interi, quindi non combaciano con le parole singole delle definizioni.
+
+**Risultati** (scorer ufficiale; il paper non riporta il Simplified Lesk): senseval2 64,3; senseval3 60,8; semeval2007 52,1; semeval2013 61,3; semeval2015 65,9; **ALL 62,2**.
+
+**Analisi su ALL**: delle 5.937 istanze con più candidati, 3.947 (66%) non hanno nessuna parola in comune con alcun senso e ricevono il primo senso; delle 1.990 con sovrapposizioni, 1.800 si decidono su una sola parola. Dove la risposta di Lesk è diversa dal primo senso (1.342 istanze) ha ragione Lesk in 317 casi e il primo senso in 537: il saldo, −220 istanze, è esattamente la differenza fra 65,2 e 62,2.
