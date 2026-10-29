@@ -35,7 +35,7 @@ uv run pytest      # i test sui dati veri vengono saltati finché data/ non è s
 
 | Percorso | Contenuto |
 |---|---|
-| `src/wsd_agent/` | Il pacchetto Python: dati (`corpus.py`, `gold.py`), candidati (`wordnet.py`), statistiche (`stats.py`), run e scorer (`predictions.py`), baseline (`baselines.py`, `lesk.py`, `lesk_emb.py`, `naive_bayes.py`), LLM (`llm.py`, `direct_prompt.py`) |
+| `src/wsd_agent/` | Il pacchetto Python: dati (`corpus.py`, `gold.py`), candidati (`wordnet.py`), statistiche (`stats.py`), run e scorer (`predictions.py`), baseline (`baselines.py`, `lesk.py`, `lesk_emb.py`, `naive_bayes.py`), LLM (`llm.py`, `direct_prompt.py`), tool e grafo dell'agente (`tools.py`, `agent.py`) |
 | `scripts/` | Comandi da lanciare a mano, es. `uv run python scripts/dataset_stats.py` |
 | `tests/` | Test con pytest |
 | `docs/` | Specifica, roadmap, registro delle decisioni, appunti |

@@ -17,6 +17,7 @@ With HIGH, max_output_tokens caps the reasoning: when the model hits it, the
 call ends with finish_reason MAX_TOKENS and usually no text.
 """
 
+import copy
 import hashlib
 import json
 import threading
@@ -101,6 +102,16 @@ class LLM:
         self._sleep = sleep
         self._file_lock = threading.Lock()
         self._cache = self._load_cache()
+
+    def with_config(self, config: LLMConfig) -> "LLM":
+        """The same client, cache and rate limiter, with other generation settings.
+
+        Two settings used side by side (e.g. thinking off and on) must share
+        the rate limiter, or together they would exceed the free limit.
+        """
+        other = copy.copy(self)  # shallow: client, cache, limiter and locks are shared
+        other.config = config
+        return other
 
     def cache_key(self, prompt: str) -> str:
         payload = json.dumps({**asdict(self.config), "prompt": prompt}, sort_keys=True)

@@ -1,7 +1,7 @@
 # Roadmap
 
 Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'ha verificato.
-**Step corrente**: Fase 3, baseline LLM con prompt diretto sul dev set, con ragionamento spento e acceso (D-015).
+**Step corrente**: Fase 3, scelta dell'architettura del grafo (ReAct / pipeline / ibrido) e del client LLM.
 
 ## Fase 0 — Setup e comprensione
 - [x] Rilettura condivisa di `CLAUDE.md` e `docs/`; elenco dubbi aperti
@@ -28,8 +28,8 @@ Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'
 
 ## Fase 3 — LLM e agente LangGraph
 - [x] Scelta del modello LLM e stima costi (D-015: Gemma 4 26B)
-- [ ] Baseline LLM con prompt diretto (candidati, nessun tool) sul dev set
-- [ ] Tool wrappati per LangGraph (estrattore, Lesk, similarità)
+- [x] Baseline LLM con prompt diretto (candidati, nessun tool) sul dev set (D-016: F1 77,0 senza ragionamento, 81,2 con)
+- [x] Tool wrappati per LangGraph (estrattore, Lesk, similarità) (D-017)
 - [ ] Scelta dell'architettura del grafo (ReAct / pipeline / ibrido) → `DECISIONS.md`
 - [ ] Implementazione grafo + validazione + fallback + cache
 - [ ] Iterazione del prompt sul dev set (SemEval-2007)

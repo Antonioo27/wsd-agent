@@ -144,6 +144,16 @@ def test_rate_limiter_spaces_requests():
     assert sleeps == [1.5]
 
 
+def test_with_config_shares_cache_and_limiter(tmp_path):
+    client = FakeClient(response("2"), response("5"))
+    fast = make_llm(tmp_path, client)
+    deep = fast.with_config(LLMConfig(thinking_level="HIGH"))
+    assert deep._limiter is fast._limiter
+    assert (fast.generate("p").text, deep.generate("p").text) == ("2", "5")
+    assert fast.generate("p").cached and deep.generate("p").cached
+    assert fast.config.thinking_level == "MINIMAL"
+
+
 def test_unsupported_thinking_level():
     with pytest.raises(ValueError):
         LLMConfig(thinking_level="LOW")

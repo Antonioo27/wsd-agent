@@ -12,7 +12,7 @@ files cover ALL, and each dataset is the subset of lines with its prefix.
 
 The LLM runs are not run here (they need the API): the report lists the most
 recent run of each LLM system and dataset found in results/, read from its
-config.json (see scripts/run_llm_direct.py).
+config.json (see scripts/run_llm_direct.py and scripts/run_agent.py).
 
 Usage:
     uv run python scripts/run_baselines.py
@@ -131,10 +131,13 @@ DISPLAY_NAMES = {
 }
 
 
-# LLM systems reported from their latest run in results/ (scripts/run_llm_direct.py).
+# LLM systems reported from their latest run in results/ (scripts/run_llm_direct.py,
+# scripts/run_agent.py).
 LLM_SYSTEMS = {
     "llm-direct-minimal": "Gemma 4 26B, prompt diretto, ragionamento spento",
     "llm-direct-high": "Gemma 4 26B, prompt diretto, ragionamento acceso",
+    "agent-v1-deep-minimal": "Agente ibrido v1, approfondimento con ragionamento spento",
+    "agent-v1-deep-high": "Agente ibrido v1, approfondimento con ragionamento acceso",
 }
 
 
@@ -142,7 +145,7 @@ def latest_llm_runs(results_dir: Path = RESULTS_DIR) -> list[dict]:
     """config.json of the most recent run of each (LLM system, dataset), in LLM_SYSTEMS order."""
     latest = {}
     # Folder names start with the date and time, so sorting them sorts the runs.
-    for run_dir in sorted(results_dir.glob("*_llm-*")):
+    for run_dir in sorted(results_dir.glob("*_*-*_*")):
         config = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
         if config["system"] in LLM_SYSTEMS:
             latest[config["system"], config["dataset"]] = {**config, "run_dir": run_dir}
@@ -226,7 +229,8 @@ def write_results_md(
         "",
         "Non rieseguiti da questo script (richiedono l'API): per ogni sistema e dataset, il run più",
         "recente in `results/`, letto dal suo `config.json`. Si rilanciano con",
-        "`uv run --env-file .env python scripts/run_llm_direct.py --thinking MINIMAL|HIGH`",
+        "`uv run --env-file .env python scripts/run_llm_direct.py --thinking MINIMAL|HIGH` e",
+        "`uv run --env-file .env python scripts/run_agent.py --deep-thinking MINIMAL|HIGH`",
         "(le risposte già ottenute vengono dalla cache `cache/llm.jsonl`).",
         "",
         *_llm_table(llm_runs),

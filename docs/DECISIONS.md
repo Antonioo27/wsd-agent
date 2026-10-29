@@ -357,3 +357,59 @@ Il primo lancio aveva lasciato 4 istanze (MINIMAL) e 2 (HIGH) senza risposta per
 - `scripts/run_llm_direct.py`: salva il run con `outcomes.jsonl`, una riga per istanza con risposta grezza, tentativi, latenza e token di ragionamento;
 - `max_output_tokens` = 4096 in entrambe le modalità: con HIGH taglia i ragionamenti che oscillano, con MINIMAL non ha effetto.
 Si usa direttamente la libreria `google-genai`. Se l'agente userà questo client o l'integrazione di LangChain si decide allo step dell'architettura.
+
+## D-017 — I tool dell'agente (2026-10-29)
+**Contesto**: lo step "tool wrappati per LangGraph", prima di scegliere l'architettura del grafo.
+**Decisioni** (le raccomandate, scelte da Antonio):
+1. **Cinque tool**, tutti locali, deterministici e gratuiti:
+   - `sense_frequency`: conteggi dei sensi in SemCor (MFS);
+   - `lesk_overlap`: parole in comune fra frase e definizione ed esempi (Simplified Lesk);
+   - `lesk_emb_scores`: 0,5 · coseno(gloss, documento) + 0,5 · p(s|w), Basile et al. 2014 (D-013);
+   - `semcor_examples(sense)`: fino a 2 frasi di SemCor annotate con quel senso, con la parola tra parentesi quadre e tagliate a 40 parole intorno a essa;
+   - `related_senses(sense)`: sinonimi, iperonimi con definizione, fino a 5 iponimi.
+
+   Scartati per ora: Naive Bayes, che si sovrappone a frequenza ed esempi, e la similarità Sentence-BERT, troppo debole da sola (40–44 sul dev set). Si possono aggiungere se l'ablation mostra che manca qualcosa.
+2. **Output in testo compatto**, una riga per senso numerata come nel prompt. Scartato: JSON. Motivo: è più leggibile per il modello e corto, e il piano gratuito ha 16K token al minuto. Lunghezze misurate sulle 429 istanze polisemiche del dev set, in parole (mediana / massimo): prompt diretto 172 / 1.008; `sense_frequency` 19 / 105; `lesk_overlap` 23 / 109; `lesk_emb_scores` 47 / 305; `semcor_examples` 55 / 101; `related_senses` 24 / 58.
+3. **Due livelli** (`src/wsd_agent/tools.py`): la classe `WSDTools` restituisce dati (dataclass), è testabile senza LLM e chiamabile da una pipeline; `langchain_tools(tools, instance)` crea i wrapper `@tool` di LangChain **legati a un'istanza**, così il modello non deve passare frase o lemma, solo il numero del senso dove serve. Un numero di senso inesistente diventa un messaggio per il modello, non un'eccezione. Scartato: solo wrapper `@tool`.
+
+**Nota**: la "frequenza" di `lesk_emb_scores` viene dai conteggi di WordNet, che a loro volta derivano in gran parte da SemCor. Quindi non è un indizio del tutto indipendente da `sense_frequency`.
+
+**Dipendenze**: `langgraph==1.2.18`, che porta con sé `langchain-core` 1.7.1 (versioni verificate su PyPI il 2026-10-29). `langchain-google-genai` 4.4.2 è compatibile con il nostro `google-genai` 2.33.0, riconosce i modelli Gemma e passa `thinking_level`: se usarlo si decide con l'architettura.
+
+## D-018 — Architettura del grafo: ibrida, un'istanza per esecuzione (2026-10-29)
+**Contesto**: dal prompt diretto (D-015, D-016) all'agente LangGraph con i tool di D-017. Vincoli: 30 richieste al minuto, 16K token al minuto, 14.400 richieste al giorno; ALL ha 5.937 istanze polisemiche; esame a metà novembre.
+Opzioni:
+- (A) **pipeline**: tutti i tool sempre nel prompt, una chiamata;
+- (B) **ReAct**: il modello sceglie i tool in un ciclo, 2–5 chiamate per istanza, ≈ 18.000 richieste su ALL;
+- (C) **ibrida**: risposta veloce, poi un router; approfondimento con i tool solo in caso di disaccordo.
+
+**Dato a supporto** (dev set, 429 istanze polisemiche, run di D-015): la risposta veloce (ragionamento spento) coincide con MFS e con Lesk+emb in 202 casi, ed è giusta in 179 (89%); con il ragionamento acceso, su quelle stesse istanze, 173. Nelle 227 in disaccordo è giusta in 145 (64%). Composizione del disaccordo:
+- 114 casi in cui il modello è giusto e i due tool sbagliati;
+- 31 in cui sono giusti il modello e un tool;
+- 34 in cui il modello è sbagliato e un tool giusto;
+- 48 in cui sbagliano tutti.
+
+Fra i 202 casi d'accordo, 23 sono errori comuni a tutti e tre.
+**Decisione**: C, un'istanza per esecuzione del grafo. Scartato: una frase per esecuzione, perché richiede risposte multiple da validare e rende meno pulito il confronto con il prompt diretto.
+**Grafo** (versione 1): prepara (candidati e tool, in locale) → risposta veloce (prompt diretto, ragionamento spento) → router (arco condizionale: risposta = MFS = Lesk+emb?) → accetta, oppure approfondimento (una chiamata con prompt e indizi dei tool) → validazione. Nello stato resta la strada presa da ogni istanza (accettata / approfondita), per l'analisi.
+**Versione 2, se c'è tempo**: l'approfondimento come ciclo ReAct, in cui il modello sceglie i tool. Il confronto con la versione 1 risponde alla domanda "conviene lasciar scegliere i tool al modello?".
+**Rischio principale**: l'approfondimento può correggere al più 82 errori (34 + 48), ma può rovinare 145 risposte giuste (114 + 31). Il prompt deve presentare gli indizi come informazione da pesare, non come voti da seguire. Il router è stato derivato sul dev set: la regola è semplice e senza soglie, e la valutazione finale avviene sugli altri dataset.
+**Costo stimato**: dev set 227 chiamate nuove (le risposte veloci sono già in cache); ALL ≈ 9.100 richieste.
+**Client LLM** (stessa data): opzioni (a) il nostro `llm.py` per la versione 1, e il client LangChain `ChatGoogleGenerativeAI` solo per la versione 2 (ReAct), dove serve il tool calling nativo; (b) client LangChain subito per tutto; (c) tool calling aggiunto a mano al nostro client. **Decisione**: (a). **Motivazione**: la versione 1 fa solo chiamate "testo in, testo out"; la risposta veloce usa lo stesso prompt del prompt diretto, quindi stessa chiave di cache: le 429 risposte del dev set sono gratis e identiche a quelle della baseline, e il confronto agente contro prompt diretto è pulito. LangGraph non impone un client: un nodo è una funzione Python. Con la versione 2 servirà un adattatore della nostra cache su disco per LangChain (`BaseCache`) e il suo `InMemoryRateLimiter`.
+
+## D-019 — Agente ibrido, versione 1: i dettagli (2026-10-29)
+**Contesto**: realizzazione della versione 1 di D-018 (`src/wsd_agent/agent.py`, `scripts/run_agent.py`).
+**Decisioni** (le raccomandate, scelte da Antonio):
+1. **Esempio e sinonimi per tutti i sensi** nel prompt di approfondimento. Scartato: solo per i sensi "proposti" (risposta veloce, MFS, Lesk+emb) più i 3 più frequenti in SemCor. Motivo: mostrarli solo per alcuni sensi è già un suggerimento implicito, e su 229 istanze in disaccordo del dev set ne escluderebbe il senso giusto in 26 (11%). Lunghezza del prompt in parole (mediana / massimo): 638 / 3.449 contro 491 / 1.704.
+2. **La risposta veloce non viene mostrata** nell'approfondimento: il modello decide da capo con gli indizi, per evitare che si ancori alla prima risposta. La variante "prima avevi scelto X" si potrà provare sul dev set.
+3. **Ragionamento nell'approfondimento**: prima spento, poi acceso come secondo run (come D-015). La risposta veloce ha sempre il ragionamento spento: è la stessa richiesta del prompt diretto, quindi la stessa voce di cache.
+4. **Risposta d'approfondimento non valida o assente**: si tiene la risposta veloce (strada `fallback`).
+
+**Dettagli di realizzazione**:
+- il voto MFS del router viene da `sense_frequency`: il senso con più occorrenze in SemCor; nei pareggi vince il senso che viene prima in WordNet; per una parola mai vista in SemCor non c'è voto, e l'istanza va in approfondimento. Le istanze in disaccordo sul dev set diventano così 229, contro le 227 calcolate con la baseline MFS, che spezza i pareggi come il paper;
+- il prompt di approfondimento è il prompt diretto senza l'ultima riga, seguito dagli indizi. Gli indizi sono preceduti da "*Each one is imperfect: weigh it, do not just follow the majority*" e, dopo la frequenza, da "*Frequent senses are not always the right ones*";
+- per gli esempi: una frase di SemCor per senso. Se una frase è annotata con due sensi, compare per entrambi;
+- le istanze girano in parallelo (`--workers`). La risposta veloce e l'approfondimento usano lo stesso client con `LLM.with_config`, quindi condividono cache e limite di 30 richieste al minuto. Il nodo `prepare` gira un'istanza alla volta, perché il lettore WordNet di NLTK carica i file in modo pigro e non è sicuro con più thread: la prima prova in parallelo si è fermata con un errore dentro `lemma_from_key`;
+- ogni run salva `outcomes.jsonl`, con la strada di ogni istanza e tutte le risposte, e `graph.mmd`, il grafo in formato Mermaid.
+
+**Prova su 20 istanze del dev set**: 12 accettate, 8 approfondite, una delle quali ha cambiato risposta. Su *make* ("We have [made] no such statement") l'approfondimento ha confermato il 16, che è giusto, nonostante frequenza e Lesk+emb puntino ad altri sensi.
