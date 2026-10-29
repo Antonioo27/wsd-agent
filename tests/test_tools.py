@@ -1,0 +1,109 @@
+"""Tests for the agent's tools, on real dev-set instances (skipped without the data)."""
+
+from pathlib import Path
+
+import pytest
+
+from wsd_agent.corpus import Instance, Sentence, Token, load_corpus
+from wsd_agent.gold import load_gold
+from wsd_agent.lesk import load_stopwords
+from wsd_agent.lesk_emb import DEFAULT_VECTORS, TermVectors
+from wsd_agent.tools import (
+    MAX_EXAMPLE_WORDS,
+    SenseFrequency,
+    WSDTools,
+    _mark,
+    format_frequency,
+    langchain_tools,
+)
+from wsd_agent.wordnet import DEFAULT_DATA_DIR, load_wordnet
+
+FRAMEWORK = Path(__file__).resolve().parents[1] / "data/WSD_Evaluation_Framework"
+SEMCOR = FRAMEWORK / "Training_Corpora/SemCor"
+SE07 = FRAMEWORK / "Evaluation_Datasets/semeval2007/semeval2007.data.xml"
+
+needs_data = pytest.mark.skipif(
+    not SEMCOR.exists() or not DEFAULT_VECTORS.exists()
+    or not (DEFAULT_DATA_DIR / "corpora/wordnet.zip").exists(),
+    reason="dataset, vectors or WordNet not downloaded",
+)
+
+
+@pytest.fixture(scope="module")
+def dev():
+    return load_corpus(SE07)
+
+
+@pytest.fixture(scope="module")
+def tools(dev):
+    return WSDTools(
+        load_wordnet(), dev, load_corpus(SEMCOR / "semcor.data.xml"),
+        load_gold(SEMCOR / "semcor.gold.key.txt"), load_stopwords(), TermVectors.load(),
+    )
+
+
+@pytest.fixture(scope="module")
+def reported(dev):
+    return next(i for i in dev.instances() if i.id == "d000.s000.t002")
+
+
+@needs_data
+def test_frequency_of_reported(tools, reported):
+    counts = [r.count for r in tools.sense_frequency(reported)]
+    assert counts == [64, 52, 12, 5, 1, 1]  # the most frequent sense (1) is not the gold (2)
+
+
+@needs_data
+def test_lesk_finds_research_in_sense_2(tools, reported):
+    words = [r.words for r in tools.lesk_overlap(reported)]
+    assert words == [(), ("research",), (), (), (), ()]
+
+
+@needs_data
+def test_lesk_emb_prefers_sense_2(tools, reported):
+    rows = tools.lesk_emb_scores(reported)
+    best = max(rows, key=lambda r: r.score)
+    assert best.sense_number == 2
+    assert best.score == pytest.approx(0.5 * best.similarity + 0.5 * best.probability)
+
+
+@needs_data
+def test_semcor_examples_mark_the_target(tools, reported):
+    examples = tools.semcor_examples(reported, 2)
+    assert len(examples) == 2
+    assert examples[0].startswith("In February 1801 , Oersted did manage to experiment")
+    assert "[reported]" in examples[0]
+
+
+@needs_data
+def test_related_senses(tools, reported):
+    related = tools.related_senses(reported, 2)
+    assert related.synonyms == ()
+    assert related.hypernyms == (("announce, denote", "make known; make an announcement"),)
+
+
+@needs_data
+def test_langchain_tools(tools, reported):
+    by_name = {t.name: t for t in langchain_tools(tools, reported)}
+    assert list(by_name) == ["sense_frequency", "lesk_overlap", "lesk_emb_scores",
+                             "semcor_examples", "related_senses"]
+    assert by_name["sense_frequency"].args == {}
+    assert by_name["semcor_examples"].args["sense"]["type"] == "integer"
+    assert by_name["lesk_overlap"].invoke({}).splitlines()[2] == "2: research"
+    # A sense that does not exist is reported to the LLM, not raised.
+    assert by_name["related_senses"].invoke({"sense": 9}) == (
+        "sense 9 does not exist: the senses are 1-6"
+    )
+
+
+def test_frequency_of_an_unseen_word():
+    rows = [SenseFrequency(1, 0), SenseFrequency(2, 0)]
+    assert format_frequency(rows) == "The word never occurs with these senses in SemCor."
+
+
+def test_long_examples_are_cut_around_the_target():
+    words = [f"w{i}" for i in range(100)]
+    sentence = Sentence("s", tuple(Token(w, w, "NOUN") for w in words))
+    text = _mark(Instance("t", "w70", "NOUN", "w70", 70, sentence))
+    assert text.startswith("... w50 ") and text.endswith(" w89 ...")
+    assert "[w70]" in text and len(text.split()) == MAX_EXAMPLE_WORDS + 2
