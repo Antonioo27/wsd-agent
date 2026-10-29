@@ -1,7 +1,7 @@
 # Roadmap
 
 Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'ha verificato.
-**Step corrente**: Fase 2, tabella dei risultati delle baseline: lo script `run_baselines.py --results-md` è pronto (2026-10-27); manca il run citabile dopo il commit di Antonio, che genera `docs/RESULTS.md`.
+**Step corrente**: Fase 3, baseline LLM con prompt diretto sul dev set, con ragionamento spento e acceso (D-015).
 
 ## Fase 0 — Setup e comprensione
 - [x] Rilettura condivisa di `CLAUDE.md` e `docs/`; elenco dubbi aperti
@@ -24,10 +24,10 @@ Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'
 - [x] Extended Lesk (e varianti)
 - [x] Similarità semantica contesto ↔ gloss (embeddings)
 - [x] Naive Bayes supervisionato su SemCor
-- [ ] Tabella risultati baseline (scorer ufficiale)
+- [x] Tabella risultati baseline (scorer ufficiale)
 
 ## Fase 3 — LLM e agente LangGraph
-- [ ] Scelta del modello LLM e stima costi
+- [x] Scelta del modello LLM e stima costi (D-015: Gemma 4 26B)
 - [ ] Baseline LLM con prompt diretto (candidati, nessun tool) sul dev set
 - [ ] Tool wrappati per LangGraph (estrattore, Lesk, similarità)
 - [ ] Scelta dell'architettura del grafo (ReAct / pipeline / ibrido) → `DECISIONS.md`

@@ -274,3 +274,86 @@ Estendere aumenta le coincidenze ma peggiora l'F1. Due correzioni provate e scar
 **Risultati** (scorer ufficiale): senseval2 66,5; senseval3 67,6; semeval2007 57,0; semeval2013 63,5; semeval2015 67,9; **ALL 65,7** (P 66,8, R 64,7, 7.031 risposte). Rispetto all'MFS (64,8 su ALL, stesse risposte date) il contesto aggiunge 0,9 punti.
 
 **Righe di riferimento del paper**: IMS, IMS-s+emb e Context2Vec addestrati su SemCor, valutati con il nostro scorer dai file di `Output_Systems_ALL/` (per ogni dataset, le righe con il suo prefisso). Le 18 F1 coincidono con le Tabelle 2 e 4 (ALL: 68,4, 69,6, 69,0).
+
+## D-015 — Modello LLM: Gemma 4 26B sull'API gratuita di Google AI Studio (2026-10-28)
+**Contesto**: niente API dell'università e nessuna spesa. Account Google AI Studio, piano gratuito (limiti per progetto, letti dalla pagina dei limiti di AI Studio il 2026-10-27; Google li dichiara "non garantiti"):
+
+| Modello | Richieste/min | Token/min | Richieste/giorno |
+|---|---|---|---|
+| Gemma 4 26B / 31B | 30 | 16K | 14.400 |
+| Gemini 3.5 / 3.1 Flash Lite | 15 | 250K | 500 |
+| Gemini Flash (2.5, 3, 3.6, 3.8), 2.5 Flash Lite | 5–10 | 250K | 20 |
+| Modelli Pro | 0 | 0 | 0 |
+
+Il carico: dev set 429 istanze polisemiche, ALL 5.937; l'agente fa più chiamate per istanza. Solo i Gemma hanno una quota giornaliera sufficiente.
+
+Opzioni: (A) Gemma 4 26B (`gemma-4-26b-a4b-it`); (B) Gemma 4 31B (`gemma-4-31b-it`); (C) Gemini 3.5 Flash Lite; (D) modello locale.
+
+**Prova di affidabilità** (2026-10-27, esplorativa, fuori dal repo): prime 50 istanze polisemiche del dev set, prompt diretto (frase con la parola tra parentesi quadre, sensi numerati con definizione ed esempi, "rispondi solo con il numero"), temperatura 0, al più 5 tentativi per istanza, i due modelli in parallelo, 67,5 minuti in tutto.
+
+| | Gemma 4 31B | Gemma 4 26B |
+|---|---|---|
+| Istanze con risposta | 34/50 | 49/50 |
+| …al primo tentativo | 12 | 28 |
+| Richieste inviate / fallite | 157 / 123 (500: 99, 503: 24) | 86 / 37 (500: 32, 504: 5) |
+| Latenza delle risposte, mediana / max | 35 s / 93 s | 43 s / 147 s |
+| Risposte nel formato richiesto | 34/34 | 49/49 |
+| Corrette | 23/50 | **38/50** |
+
+Sulle stesse 50 istanze: primo senso di WordNet 29, MFS SemCor 29, Naive Bayes 24, Lesk esteso + embeddings 34. Il 26B risponde "1" in 30 casi su 49; rispetto al primo senso è giusto dove il primo senso sbaglia 13 volte, il contrario 3. Con 50 istanze l'incertezza è di circa ±12 punti: è un segnale, non un risultato.
+Una prova precedente di 5 chiamate per modello: Flash Lite 3.5 5/5 (anche output JSON con schema e tool calling); i Gemma riescono nel tool calling ma l'output JSON con schema ha sempre dato errore 500.
+
+**Decisione**: A, Gemma 4 26B come modello principale. Il 31B è scartato (un'istanza su tre senza risposta). Gemini 3.5 Flash Lite resta il ripiego, usabile solo sul dev set (500 richieste al giorno); il modello locale è il piano B se l'API gratuita diventa inutilizzabile.
+**Motivazione**: è l'unico con quota sufficiente che risponda in modo affidabile dopo i tentativi; formatta sempre bene la risposta; sul campione è il più accurato.
+
+**Conseguenze**:
+- il collo di bottiglia è la lentezza del server (≈ 0,75 istanze al minuto in sequenza), non la quota: servono tentativi con attesa crescente, cache su disco e richieste in parallelo; il prossimo passo misura quanto parallelismo il server regge;
+- niente output JSON con schema: risposte in testo, validate dal codice;
+- i limiti e i modelli disponibili possono cambiare: ogni run registra il modello e la data in `config.json`.
+
+**Aggiornamento (2026-10-29): parallelismo e ragionamento interno.**
+Prova di parallelismo (esplorativa): istanze polisemiche 51–100 del dev set, stesso prompt, al più 30 richieste al minuto in totale. Con 5 e con 10 richieste contemporanee il server ha dato gli stessi errori, e a temperatura 0 le risposte sono identiche nei due giri (46/46). Le 46 risposte riuscite arrivano in 7,5 minuti con 5 richieste e in 2,4 con 10. Le altre 4 istanze (*live*, *consider*, *make*, *thing*) scadono sempre dopo 180 s.
+La causa: Gemma 4 **ragiona prima di rispondere** (testo di "pensiero" non mostrato nella risposta, `thoughts_token_count` nei metadati). Su *consider* oscilla fra il senso 2 ("give careful consideration to") e il 5 ("think about carefully; weigh") finché il server lo interrompe; anche nei casi normali sono ≈ 1.500 token e ≈ 38 s per rispondere "2". L'API accetta per Gemma 4 solo `thinking_level` HIGH (il default) e MINIMAL (ragionamento spento); `thinking_budget` e il livello LOW danno errore 400.
+
+| Stesse 50 istanze | Ragionamento acceso (HIGH, 10 in parallelo) | Ragionamento spento (MINIMAL, 5 in parallelo) |
+|---|---|---|
+| Istanze con risposta | 46/50 | 50/50 |
+| Latenza mediana | 10 s (fino a 180 s) | 0,7 s |
+| Durata | 17 min | 2,7 min |
+| Corrette | 38/50 | 38/50 |
+
+Sulle 46 istanze con entrambe le risposte, le due modalità scelgono lo stesso senso 42 volte. Sulle 4 istanze bloccate, la modalità spenta risponde ma sbaglia tutte e 4.
+Opzioni: (A) ragionamento sempre spento; (B) sempre acceso, con un tetto di lunghezza e ripiego sulla modalità spenta; (C) spento come default per lo sviluppo, e il ragionamento come **variabile dell'esperimento**, misurata sul dev set completo nella baseline con prompt diretto.
+**Decisione**: C.
+**Motivazione**: 50 istanze non bastano per dire se il ragionamento aiuta. Misurarlo sul dev set costa circa un'ora di run in più, gratis, e dà un risultato da discutere ("il ragionamento interno dell'LLM aiuta la WSD a grana fine?").
+**Conseguenze**: `thinking_level` è un parametro registrato nel `config.json` di ogni run; con il ragionamento acceso servono un tetto alla lunghezza della risposta e un timeout, perché i casi in cui il modello oscilla non blocchino il run.
+
+**Risultati sul dev set (2026-10-29)**: `scripts/run_llm_direct.py`, Gemma 4 26B, prompt diretto (D-016), `max_output_tokens` 4096, scorer ufficiale.
+
+| Modalità | P | R | F1 | Senza risposta | Durata | Run in `results/` |
+|---|---|---|---|---|---|---|
+| Ragionamento spento (MINIMAL, 5 in parallelo) | 77,1 | 76,9 | **77,0** | 1 (risposta non valida) | 39 min | `2026-10-29_104734_llm-direct-minimal_semeval2007` |
+| Ragionamento acceso (HIGH, 10 in parallelo) | 85,4 | 77,4 | **81,2** | 43 (ragionamento tagliato a 4096 token) | 36 min | `2026-10-29_104756_llm-direct-high_semeval2007` |
+
+Il primo lancio aveva lasciato 4 istanze (MINIMAL) e 2 (HIGH) senza risposta per errori del server ripetuti, con F1 76,7 e 80,9 (cartelle `2026-10-29_100052_…` e `2026-10-29_103652_…`, che contengono anche durata, richieste e token di quel lancio). Rilanciando gli stessi comandi sono state ritentate solo quelle; tutto il resto è venuto dalla cache. I run ufficiali sono quelli completati. Le 43 istanze tagliate non sono state ritentate: la risposta vuota è un comportamento del modello, non un guasto, ed è in cache.
+- Confronto appaiato sulle 386 istanze polisemiche con una risposta in entrambe le modalità: MINIMAL 310 corrette, HIGH 326; stessa risposta 346 volte; HIGH giusto dove MINIMAL sbaglia 26 volte, il contrario 10 (McNemar esatto, bilaterale: p = 0,011).
+- Le 43 istanze tagliate sono quelle difficili: 35 verbi, mediana 10 sensi (6 sul dev set); MINIMAL ne indovina 14 (33%).
+- Token di ragionamento (HIGH): 530.670 in tutto, mediana 655 per istanza; mediana 515 quando la risposta è giusta, 1.331 quando è sbagliata. Un ragionamento lungo segnala incertezza.
+- Ripiegare su MINIMAL quando HIGH non risponde dà 366/455 corrette (P ≈ R ≈ 80,5): **non** migliora la F1 di HIGH (81,2), perché su quelle istanze MINIMAL sbaglia due volte su tre.
+- Una risposta non valida (MINIMAL) segnala un errore di annotazione: in "they [line] the pockets of political insiders" il dataset annota *line* come nome (gold `line%1:10:01::`), ma è un verbo; il modello lo dice invece di dare un numero.
+- Limite da riportare: SemEval-2007 è pubblico dal 2007 e potrebbe essere nei dati di addestramento del modello (contaminazione), non verificabile.
+
+## D-016 — Baseline LLM con prompt diretto: le scelte (2026-10-29)
+**Contesto**: la prima baseline con l'LLM, senza tool: una chiamata per istanza, con il prompt della prova di affidabilità (D-015).
+**Decisioni** (le raccomandate, scelte da Antonio):
+1. **Ordine dei sensi**: quello di WordNet. Il modello può quindi sfruttare l'indizio implicito "il senso 1 è il più frequente". Mescolarli con seed fisso sarà un'ablation (Fase 4). Scartato per ora: ordine mescolato.
+2. **Istanze con un solo candidato**: risposte senza chiamare il modello. Non c'è nulla da scegliere, e si risparmiano chiamate. Scartato: mandarle comunque.
+3. **Risposta non valida o assente** (non è un numero di senso, è fuori intervallo, o tutti i tentativi falliscono): nessuna risposta per l'istanza, senza ripiego, così precisione e recall misurano solo il modello. Il ripiego arriverà con l'agente. Scartato: ripiego sul primo senso.
+4. **Cache delle risposte**: `cache/llm.jsonl`, esclusa da git. La chiave è l'impronta SHA-256 di modello, temperatura, `thinking_level`, `max_output_tokens` e prompt; si salvano solo le risposte arrivate, mai gli errori. Scartato: cache dentro `results/`, perché vale per tutti i run.
+
+**Implementazione**:
+- `src/wsd_agent/llm.py`: client con cache, limite di 30 richieste al minuto condiviso fra i thread, tentativi ripetuti e richieste in parallelo;
+- `src/wsd_agent/direct_prompt.py`: prompt e lettura della risposta. La risposta deve essere solo il numero; si accettano anche "5." e "Sense 5", non "2 or 5";
+- `scripts/run_llm_direct.py`: salva il run con `outcomes.jsonl`, una riga per istanza con risposta grezza, tentativi, latenza e token di ragionamento;
+- `max_output_tokens` = 4096 in entrambe le modalità: con HIGH taglia i ragionamenti che oscillano, con MINIMAL non ha effetto.
+Si usa direttamente la libreria `google-genai`. Se l'agente userà questo client o l'integrazione di LangChain si decide allo step dell'architettura.

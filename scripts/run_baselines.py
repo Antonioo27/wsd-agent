@@ -10,12 +10,17 @@ At the end, three supervised systems of the paper (trained on SemCor) are
 scored from their output files in Output_Systems_ALL/, as reference rows: the
 files cover ALL, and each dataset is the subset of lines with its prefix.
 
+The LLM runs are not run here (they need the API): the report lists the most
+recent run of each LLM system and dataset found in results/, read from its
+config.json (see scripts/run_llm_direct.py).
+
 Usage:
     uv run python scripts/run_baselines.py
     uv run python scripts/run_baselines.py --results-md docs/RESULTS.md
 """
 
 import argparse
+import json
 import tempfile
 from datetime import date
 from pathlib import Path
@@ -26,7 +31,7 @@ from wsd_agent.gold import load_gold
 from wsd_agent.lesk import ExtendedLesk, SimplifiedLesk, gloss_idf, load_stopwords
 from wsd_agent.lesk_emb import LeskEmb, TermVectors
 from wsd_agent.naive_bayes import NaiveBayesWSD
-from wsd_agent.predictions import git_state, run_scorer, save_run, write_predictions
+from wsd_agent.predictions import RESULTS_DIR, git_state, run_scorer, save_run, write_predictions
 from wsd_agent.wordnet import load_wordnet
 
 FRAMEWORK = Path(__file__).resolve().parents[1] / "data/WSD_Evaluation_Framework"
@@ -126,6 +131,40 @@ DISPLAY_NAMES = {
 }
 
 
+# LLM systems reported from their latest run in results/ (scripts/run_llm_direct.py).
+LLM_SYSTEMS = {
+    "llm-direct-minimal": "Gemma 4 26B, prompt diretto, ragionamento spento",
+    "llm-direct-high": "Gemma 4 26B, prompt diretto, ragionamento acceso",
+}
+
+
+def latest_llm_runs(results_dir: Path = RESULTS_DIR) -> list[dict]:
+    """config.json of the most recent run of each (LLM system, dataset), in LLM_SYSTEMS order."""
+    latest = {}
+    # Folder names start with the date and time, so sorting them sorts the runs.
+    for run_dir in sorted(results_dir.glob("*_llm-*")):
+        config = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
+        if config["system"] in LLM_SYSTEMS:
+            latest[config["system"], config["dataset"]] = {**config, "run_dir": run_dir}
+    order = {name: i for i, name in enumerate(LLM_SYSTEMS)}
+    return sorted(latest.values(),
+                  key=lambda c: (order[c["system"]], DATASETS.index(c["dataset"])))
+
+
+def _llm_table(runs: list[dict]) -> list[str]:
+    if not runs:
+        return ["Nessun run LLM in `results/`."]
+    lines = ["| Sistema | Dataset | Risposte | P | R | F1 | Commit del run | Cartella in `results/` |",
+             "|---|---|---|---|---|---|---|---|"]
+    for c in runs:
+        s, v = c["score"], c["versions"]
+        commit = v["git_commit"][:7] + (" (modifiche non committate)" if v["git_dirty"] else "")
+        lines.append(f"| {LLM_SYSTEMS[c['system']]} | {c['dataset']} | {c['answered_instances']:,} "
+                     f"| {s['precision']} | {s['recall']} | {s['f1']} | `{commit}` "
+                     f"| `{c['run_dir'].name}` |")
+    return lines
+
+
 def _f1_table(rows: list[dict], with_paper: bool) -> list[str]:
     header = ["Sistema"] + [d + (" (dev)" if d == "semeval2007" else "") for d in DATASETS]
     lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
@@ -142,7 +181,9 @@ def _f1_table(rows: list[dict], with_paper: bool) -> list[str]:
     return lines
 
 
-def write_results_md(path: Path, rows: list[dict], paper_rows: list[dict]) -> None:
+def write_results_md(
+    path: Path, rows: list[dict], paper_rows: list[dict], llm_runs: list[dict]
+) -> None:
     git = git_state()
     status = ("**attenzione: c'erano modifiche non committate, questi run non sono citabili**"
               if git["git_dirty"] else "nessuna modifica non committata")
@@ -180,6 +221,15 @@ def write_results_md(path: Path, rows: list[dict], paper_rows: list[dict]) -> No
         "(per ogni dataset, le righe con il suo prefisso). Fra parentesi la F1 del paper.",
         "",
         *_f1_table(paper_rows, with_paper=True),
+        "",
+        "## LLM",
+        "",
+        "Non rieseguiti da questo script (richiedono l'API): per ogni sistema e dataset, il run più",
+        "recente in `results/`, letto dal suo `config.json`. Si rilanciano con",
+        "`uv run --env-file .env python scripts/run_llm_direct.py --thinking MINIMAL|HIGH`",
+        "(le risposte già ottenute vengono dalla cache `cache/llm.jsonl`).",
+        "",
+        *_llm_table(llm_runs),
         "",
         "## Run",
         "",
@@ -239,7 +289,7 @@ def main() -> None:
                          "run_dir": result.run_dir})
     paper_rows = score_paper_systems()
     if args.results_md:
-        write_results_md(args.results_md, rows, paper_rows)
+        write_results_md(args.results_md, rows, paper_rows, latest_llm_runs())
         print(f"\nWritten {args.results_md}")
 
 

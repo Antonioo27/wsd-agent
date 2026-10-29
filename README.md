@@ -6,7 +6,7 @@ Progetto d'esame del corso di Natural Language Processing (prof. Fabio Tamburini
 
 ## Stato
 
-Fasi 0 e 1 della [roadmap](docs/ROADMAP.md) completate: ambiente, dati verificati, lettura dei dataset e delle risposte corrette, candidati WordNet 3.0 (identici a quelli ufficiali del framework), statistiche dei dataset. In corso la Fase 2 (baseline classiche); non ci sono ancora risultati.
+Fasi 0, 1 e 2 della [roadmap](docs/ROADMAP.md) completate: dati verificati, candidati WordNet 3.0 identici a quelli ufficiali del framework, e sette baseline classiche (primo senso, MFS, Lesk nelle sue varianti, Lesk esteso + embeddings, Naive Bayes) valutate con lo scorer ufficiale: i risultati sono in [docs/RESULTS.md](docs/RESULTS.md). Prossima fase: l'agente LangGraph.
 
 ## Idea
 
@@ -35,18 +35,20 @@ uv run pytest      # i test sui dati veri vengono saltati finché data/ non è s
 
 | Percorso | Contenuto |
 |---|---|
-| `src/wsd_agent/` | Il pacchetto Python: `corpus.py` (file XML), `gold.py` (risposte corrette), `wordnet.py` (candidati), `stats.py` (statistiche) |
+| `src/wsd_agent/` | Il pacchetto Python: dati (`corpus.py`, `gold.py`), candidati (`wordnet.py`), statistiche (`stats.py`), run e scorer (`predictions.py`), baseline (`baselines.py`, `lesk.py`, `lesk_emb.py`, `naive_bayes.py`), LLM (`llm.py`, `direct_prompt.py`) |
 | `scripts/` | Comandi da lanciare a mano, es. `uv run python scripts/dataset_stats.py` |
 | `tests/` | Test con pytest |
 | `docs/` | Specifica, roadmap, registro delle decisioni, appunti |
 | `pyproject.toml`, `uv.lock` | Dipendenze dirette e lockfile completo |
 
-I dataset non sono nel repository: vanno scaricati dal sito del framework nella cartella `data/`, che è esclusa da git. Anche gli output dei run (`results/`) e il file `.env` con le API key restano solo in locale; `.env.example` è il modello da copiare.
+I dataset non sono nel repository: vanno scaricati dal sito del framework nella cartella `data/`, che è esclusa da git. Anche gli output dei run (`results/`), la cache delle risposte dell'LLM (`cache/`) e il file `.env` con le API key restano solo in locale; `.env.example` è il modello da copiare.
 
 ## Documentazione
 
 - [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md): obiettivo, dati, architettura proposta, baseline, metriche, rischi
 - [docs/ROADMAP.md](docs/ROADMAP.md): fasi del lavoro e stato di avanzamento
 - [docs/DECISIONS.md](docs/DECISIONS.md): decisioni di design, con alternative scartate e motivazioni
+- [docs/RESULTS.md](docs/RESULTS.md): risultati delle baseline, generati dallo script `scripts/run_baselines.py`
+- [docs/DATA_NOTES.md](docs/DATA_NOTES.md): dati verificati sui file, comandi per riscaricarli
 - [docs/COURSE_CONTEXT.md](docs/COURSE_CONTEXT.md): argomenti del corso collegati al progetto
 - [docs/introduzione_wsd.pdf](docs/introduzione_wsd.pdf): introduzione alla WSD, a WordNet e ai dataset

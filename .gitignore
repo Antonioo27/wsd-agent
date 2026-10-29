@@ -23,3 +23,6 @@ results/
 
 # Secrets (API keys)
 .env
+
+# LLM answers cached on disk (src/wsd_agent/llm.py): kept local, like results/
+cache/
