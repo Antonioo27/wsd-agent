@@ -119,8 +119,12 @@ class WSDTools:
     def related_senses(self, instance: Instance, sense_number: int) -> RelatedSenses:
         candidate = self._candidate(instance, sense_number)
         synset = self._wordnet.synset(candidate.synset)
-        hypernyms = synset.hypernyms() + synset.instance_hypernyms()
-        hyponyms = synset.hyponyms() + synset.instance_hyponyms()
+        # NLTK keeps the pointers of a synset in a set, whose order changes with
+        # every Python process (hash randomization): sort them, or the prompt
+        # (and its cache key) would change from run to run.
+        by_name = lambda s: s.name()  # noqa: E731
+        hypernyms = sorted(synset.hypernyms() + synset.instance_hypernyms(), key=by_name)
+        hyponyms = sorted(synset.hyponyms() + synset.instance_hyponyms(), key=by_name)
         return RelatedSenses(
             sense_number,
             tuple(_words(n) for n in candidate.lemma_names if n.lower() != instance.lemma),

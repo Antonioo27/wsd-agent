@@ -83,6 +83,14 @@ def test_related_senses(tools, reported):
 
 
 @needs_data
+def test_related_senses_are_sorted(tools, dev):
+    # NLTK's order of a synset's pointers changes with every Python process.
+    woman = next(i for i in dev.instances() if i.id == "d000.s024.t006")
+    related = tools.related_senses(woman, 1)
+    assert [words for words, _ in related.hypernyms] == ["adult, grownup", "female, female person"]
+
+
+@needs_data
 def test_langchain_tools(tools, reported):
     by_name = {t.name: t for t in langchain_tools(tools, reported)}
     assert list(by_name) == ["sense_frequency", "lesk_overlap", "lesk_emb_scores",
