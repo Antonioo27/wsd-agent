@@ -413,3 +413,28 @@ Fra i 202 casi d'accordo, 23 sono errori comuni a tutti e tre.
 - ogni run salva `outcomes.jsonl`, con la strada di ogni istanza e tutte le risposte, e `graph.mmd`, il grafo in formato Mermaid.
 
 **Prova su 20 istanze del dev set**: 12 accettate, 8 approfondite, una delle quali ha cambiato risposta. Su *make* ("We have [made] no such statement") l'approfondimento ha confermato il 16, che è giusto, nonostante frequenza e Lesk+emb puntino ad altri sensi.
+
+**Correzione (2026-10-30): ordine degli iperonimi.** Rilanciando i run per recuperare tre approfondimenti falliti, sono partite più richieste del previsto: 8 prompt di approfondimento su 429 cambiavano da un'esecuzione all'altra. La causa è che NLTK tiene le relazioni di un synset in un `set`, e l'ordine di un set di stringhe cambia a ogni avvio di Python (randomizzazione degli hash). Così l'ordine degli iperonimi nel prompt variava, ad esempio per *woman*: "female, female person; adult, grownup" oppure "adult, grownup; female, female person". Per gli iponimi, di cui si mostrano al massimo 5, cambiava addirittura quali venivano mostrati. Ora `related_senses` li ordina per nome del synset. Verifica: i 429 prompt costruiti con tre valori diversi di `PYTHONHASHSEED` sono identici, e il rilancio dopo il commit ha inviato zero richieste. Scartato: fissare `PYTHONHASHSEED` negli script, che nasconde il problema invece di risolverlo. Il caso è istruttivo anche per il modello: per *ownership* (d001.s009.t000), con ragionamento acceso, un ordine degli iperonimi faceva superare i 4096 token, l'altro dava una risposta (giusta).
+
+**Risultati sul dev set (2026-10-30)**: `scripts/run_agent.py`, commit c782026, scorer ufficiale. Le risposte veloci vengono tutte dalla cache del prompt diretto.
+
+| Sistema | Giuste su 455 | P | R | F1 |
+|---|---|---|---|---|
+| Prompt diretto, ragionamento spento | 350 | 77,1 | 76,9 | 77,0 |
+| Agente v1, approfondimento spento | 355 | 78,2 | 78,0 | 78,1 |
+| Prompt diretto, ragionamento acceso | 352 | 85,4 | 77,4 | 81,2 |
+| Agente v1, approfondimento acceso | 371 | 81,7 | 81,5 | 81,6 |
+
+- **Strade**: 200 accettate (178 giuste, 89%), 229 approfondite, 26 monosemiche. Un'istanza resta senza risposta: *line*, l'errore di PoS del dataset (D-016), per cui il modello rifiuta due volte di scegliere un senso nominale per un verbo.
+- **Approfondimento spento**: cambia risposta in 26 casi su 229, con 12 corrette, 7 guastate e 7 sbagliate prima e dopo. Tende a scegliere il senso indicato da entrambi i tool, quasi sempre il senso 1, nonostante il prompt chieda di non seguire la maggioranza.
+- **Approfondimento acceso**: sulle 229 istanze la risposta veloce era giusta in 146 casi, quella finale in 167. Corregge 28 risposte e ne guasta 7; le risposte guastate sono come prima casi in cui MFS e Lesk+emb indicano entrambi il senso 1 (*have*, *yell*, *pleasure*). In 55 casi su 229 il ragionamento supera i 4096 token e si tiene la risposta veloce: sono istanze con mediana di 11 sensi. Gli indizi allungano il ragionamento invece di accorciarlo.
+- **Token di ragionamento**: 460 mila sulle 229 istanze approfondite, contro 531 mila del prompt diretto acceso su 429 istanze: solo il 13% in meno, perché si approfondiscono proprio i casi difficili.
+- **Indizi deboli dove servono**: sulle 229 istanze approfondite l'MFS ha ragione in 41 casi e Lesk+emb in 53.
+- **Confronti appaiati (McNemar esatto)**:
+  - agente acceso contro prompt diretto acceso: 36 contro 17, p = 0,013. Gran parte del vantaggio viene dal fallback: il prompt diretto lascia 43 istanze senza risposta;
+  - agente acceso contro prompt diretto acceso con ripiego sulla risposta spenta nelle 43 istanze tagliate (calcolato, 366 giuste, F1 80,5): 24 contro 19, p = 0,54, quindi nessuna differenza dimostrabile;
+  - agente acceso contro agente spento: 22 contro 6, p = 0,004;
+  - agente spento contro prompt diretto spento: 12 contro 7, p = 0,36.
+- **Conclusione**: l'architettura funziona. Il router è una buona misura di fiducia, e con il ragionamento acceso l'approfondimento usa davvero gli indizi. Il vantaggio rispetto all'alternativa semplice, "ragiona sempre e, se ti blocchi, usa la risposta veloce", non è però dimostrabile sul dev set. I punti d'attacco per una versione 2 sono i 55 tagli a 4096 token e la tendenza a seguire i tool quando sono d'accordo.
+
+Run ufficiali: `results/2026-10-30_104602_agent-v1-deep-minimal_semeval2007` e `results/2026-10-30_104635_agent-v1-deep-high_semeval2007`. I run precedenti (2026-10-29_230148, 2026-10-29_232418, 2026-10-30_083833, 2026-10-30_084121, 2026-10-30_101201, 2026-10-30_101249) sono quelli prima del recupero dei fallimenti e della correzione.

@@ -1,7 +1,7 @@
 # Roadmap
 
 Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'ha verificato.
-**Step corrente**: Fase 3, scelta dell'architettura del grafo (ReAct / pipeline / ibrido) e del client LLM.
+**Step corrente**: Fase 3, iterazione sul dev set: scelta delle migliorie per la versione 2 dell'agente (tagli a 4096 token, tendenza a seguire i tool quando sono d'accordo; D-019).
 
 ## Fase 0 — Setup e comprensione
 - [x] Rilettura condivisa di `CLAUDE.md` e `docs/`; elenco dubbi aperti
@@ -30,8 +30,8 @@ Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'
 - [x] Scelta del modello LLM e stima costi (D-015: Gemma 4 26B)
 - [x] Baseline LLM con prompt diretto (candidati, nessun tool) sul dev set (D-016: F1 77,0 senza ragionamento, 81,2 con)
 - [x] Tool wrappati per LangGraph (estrattore, Lesk, similarità) (D-017)
-- [ ] Scelta dell'architettura del grafo (ReAct / pipeline / ibrido) → `DECISIONS.md`
-- [ ] Implementazione grafo + validazione + fallback + cache
+- [x] Scelta dell'architettura del grafo (ReAct / pipeline / ibrido) → `DECISIONS.md` (D-018: ibrida)
+- [x] Implementazione grafo + validazione + fallback + cache (D-019: F1 78,1 con approfondimento senza ragionamento, 81,6 con)
 - [ ] Iterazione del prompt sul dev set (SemEval-2007)
 
 ## Fase 4 — Esperimenti
