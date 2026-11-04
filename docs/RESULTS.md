@@ -3,8 +3,8 @@
 Documento generato da `uv run python scripts/run_baselines.py --results-md docs/RESULTS.md`:
 non modificarlo a mano, rilancia lo script.
 
-- Data: 2026-10-30
-- Commit: `60339b21c5560d3f309891db7f1fa7683cb02153` (nessuna modifica non committata)
+- Data: 2026-11-04
+- Commit: `317d42e9a88ee3755b1f5045ba805c6af636d853` (nessuna modifica non committata)
 - Punteggi calcolati con lo scorer ufficiale `Scorer.java`; ogni run è in `results/` (cartelle elencate in fondo).
 - Fra parentesi la F1 riportata da Raganato et al. (2017), Tabelle 2 e 4, dove esiste.
 
@@ -48,59 +48,80 @@ Addestrati su SemCor; valutati con il nostro scorer dai file di `Output_Systems_
 Non rieseguiti da questo script (richiedono l'API): per ogni sistema e dataset, il run più
 recente in `results/`, letto dal suo `config.json`. Si rilanciano con
 `uv run --env-file .env python scripts/run_llm_direct.py --thinking MINIMAL|HIGH` e
-`uv run --env-file .env python scripts/run_agent.py --deep-thinking MINIMAL|HIGH`
+`uv run --env-file .env python scripts/run_agent.py --version 1|2 --deep-thinking MINIMAL|HIGH`
 (le risposte già ottenute vengono dalla cache `cache/llm.jsonl`).
 
 | Sistema | Dataset | Risposte | P | R | F1 | Commit del run | Cartella in `results/` |
 |---|---|---|---|---|---|---|---|
+| Gemma 4 26B, prompt diretto, ragionamento spento | senseval2 | 2,273 | 81.7 | 81.3 | 81.5 | `317d42e` | `2026-11-04_132243_llm-direct-minimal_senseval2` |
+| Gemma 4 26B, prompt diretto, ragionamento spento | senseval3 | 1,846 | 81.3 | 81.1 | 81.2 | `317d42e` | `2026-11-04_132251_llm-direct-minimal_senseval3` |
 | Gemma 4 26B, prompt diretto, ragionamento spento | semeval2007 | 454 | 77.1 | 76.9 | 77.0 | `2748375` | `2026-10-29_160250_llm-direct-minimal_semeval2007` |
+| Gemma 4 26B, prompt diretto, ragionamento spento | semeval2013 | 1,636 | 83.9 | 83.5 | 83.7 | `317d42e` | `2026-11-04_132301_llm-direct-minimal_semeval2013` |
+| Gemma 4 26B, prompt diretto, ragionamento spento | semeval2015 | 1,018 | 86.5 | 86.2 | 86.4 | `317d42e` | `2026-11-04_132313_llm-direct-minimal_semeval2015` |
+| Gemma 4 26B, prompt diretto, ragionamento spento | ALL | 7,227 | 82.5 | 82.2 | 82.3 | `317d42e` | `2026-11-04_132323_llm-direct-minimal_ALL` |
+| Gemma 4 26B, prompt diretto, ragionamento acceso | senseval2 | 2,110 | 86.7 | 80.1 | 83.3 | `317d42e` | `2026-11-04_132247_llm-direct-high_senseval2` |
+| Gemma 4 26B, prompt diretto, ragionamento acceso | senseval3 | 1,721 | 85.8 | 79.8 | 82.7 | `317d42e` | `2026-11-04_132256_llm-direct-high_senseval3` |
 | Gemma 4 26B, prompt diretto, ragionamento acceso | semeval2007 | 412 | 85.4 | 77.4 | 81.2 | `2748375` | `2026-10-29_160307_llm-direct-high_semeval2007` |
+| Gemma 4 26B, prompt diretto, ragionamento acceso | semeval2013 | 1,542 | 87.4 | 81.9 | 84.6 | `317d42e` | `2026-11-04_132307_llm-direct-high_semeval2013` |
+| Gemma 4 26B, prompt diretto, ragionamento acceso | semeval2015 | 954 | 91.2 | 85.1 | 88.1 | `317d42e` | `2026-11-04_132317_llm-direct-high_semeval2015` |
+| Gemma 4 26B, prompt diretto, ragionamento acceso | ALL | 6,739 | 87.2 | 81.0 | 84.0 | `317d42e` | `2026-11-04_132329_llm-direct-high_ALL` |
 | Agente ibrido v1, approfondimento con ragionamento spento | semeval2007 | 454 | 78.2 | 78.0 | 78.1 | `c782026` | `2026-10-30_104602_agent-v1-deep-minimal_semeval2007` |
+| Agente ibrido v1, approfondimento con ragionamento acceso | senseval2 | 2,278 | 83.8 | 83.7 | 83.8 | `317d42e` | `2026-11-04_132353_agent-v1-deep-high_senseval2` |
+| Agente ibrido v1, approfondimento con ragionamento acceso | senseval3 | 1,848 | 83.1 | 83.0 | 83.1 | `317d42e` | `2026-11-04_132414_agent-v1-deep-high_senseval3` |
 | Agente ibrido v1, approfondimento con ragionamento acceso | semeval2007 | 454 | 81.7 | 81.5 | 81.6 | `c782026` | `2026-10-30_104635_agent-v1-deep-high_semeval2007` |
+| Agente ibrido v1, approfondimento con ragionamento acceso | semeval2013 | 1,642 | 84.5 | 84.4 | 84.5 | `317d42e` | `2026-11-04_132431_agent-v1-deep-high_semeval2013` |
+| Agente ibrido v1, approfondimento con ragionamento acceso | semeval2015 | 1,021 | 88.7 | 88.6 | 88.7 | `317d42e` | `2026-11-04_132445_agent-v1-deep-high_semeval2015` |
+| Agente ibrido v1, approfondimento con ragionamento acceso | ALL | 7,243 | 84.4 | 84.3 | 84.3 | `317d42e` | `2026-11-04_132531_agent-v1-deep-high_ALL` |
+| Agente ibrido v2, approfondimento ReAct con ragionamento acceso | senseval2 | 2,280 | 84.6 | 84.5 | 84.6 | `317d42e` | `2026-11-04_132605_agent-v2-react-high_senseval2` |
+| Agente ibrido v2, approfondimento ReAct con ragionamento acceso | senseval3 | 1,850 | 83.0 | 83.0 | 83.0 | `317d42e` | `2026-11-04_132637_agent-v2-react-high_senseval3` |
+| Agente ibrido v2, approfondimento ReAct con ragionamento acceso | semeval2007 | 454 | 83.0 | 82.9 | 82.9 | `317d42e` | `2026-11-04_132700_agent-v2-react-high_semeval2007` |
+| Agente ibrido v2, approfondimento ReAct con ragionamento acceso | semeval2013 | 1,643 | 84.7 | 84.7 | 84.7 | `317d42e` | `2026-11-04_132732_agent-v2-react-high_semeval2013` |
+| Agente ibrido v2, approfondimento ReAct con ragionamento acceso | semeval2015 | 1,022 | 88.9 | 88.9 | 88.9 | `317d42e` | `2026-11-04_132753_agent-v2-react-high_semeval2015` |
+| Agente ibrido v2, approfondimento ReAct con ragionamento acceso | ALL | 7,249 | 84.7 | 84.7 | 84.7 | `317d42e` | `2026-11-04_132928_agent-v2-react-high_ALL` |
 
 ## Run
 
 | Sistema | Dataset | Cartella in `results/` |
 |---|---|---|
-| wn-first-sense | senseval2 | `2026-10-30_144935_wn-first-sense_senseval2` |
-| mfs-semcor | senseval2 | `2026-10-30_144935_mfs-semcor_senseval2` |
-| simplified-lesk | senseval2 | `2026-10-30_144935_simplified-lesk_senseval2` |
-| extended-lesk | senseval2 | `2026-10-30_144935_extended-lesk_senseval2` |
-| extended-lesk-idf | senseval2 | `2026-10-30_144935_extended-lesk-idf_senseval2` |
-| leskext-emb | senseval2 | `2026-10-30_144935_leskext-emb_senseval2` |
-| naive-bayes | senseval2 | `2026-10-30_144935_naive-bayes_senseval2` |
-| wn-first-sense | senseval3 | `2026-10-30_144941_wn-first-sense_senseval3` |
-| mfs-semcor | senseval3 | `2026-10-30_144941_mfs-semcor_senseval3` |
-| simplified-lesk | senseval3 | `2026-10-30_144941_simplified-lesk_senseval3` |
-| extended-lesk | senseval3 | `2026-10-30_144941_extended-lesk_senseval3` |
-| extended-lesk-idf | senseval3 | `2026-10-30_144942_extended-lesk-idf_senseval3` |
-| leskext-emb | senseval3 | `2026-10-30_144942_leskext-emb_senseval3` |
-| naive-bayes | senseval3 | `2026-10-30_144942_naive-bayes_senseval3` |
-| wn-first-sense | semeval2007 | `2026-10-30_144944_wn-first-sense_semeval2007` |
-| mfs-semcor | semeval2007 | `2026-10-30_144944_mfs-semcor_semeval2007` |
-| simplified-lesk | semeval2007 | `2026-10-30_144944_simplified-lesk_semeval2007` |
-| extended-lesk | semeval2007 | `2026-10-30_144944_extended-lesk_semeval2007` |
-| extended-lesk-idf | semeval2007 | `2026-10-30_144944_extended-lesk-idf_semeval2007` |
-| leskext-emb | semeval2007 | `2026-10-30_144944_leskext-emb_semeval2007` |
-| naive-bayes | semeval2007 | `2026-10-30_144944_naive-bayes_semeval2007` |
-| wn-first-sense | semeval2013 | `2026-10-30_144948_wn-first-sense_semeval2013` |
-| mfs-semcor | semeval2013 | `2026-10-30_144948_mfs-semcor_semeval2013` |
-| simplified-lesk | semeval2013 | `2026-10-30_144948_simplified-lesk_semeval2013` |
-| extended-lesk | semeval2013 | `2026-10-30_144948_extended-lesk_semeval2013` |
-| extended-lesk-idf | semeval2013 | `2026-10-30_144948_extended-lesk-idf_semeval2013` |
-| leskext-emb | semeval2013 | `2026-10-30_144948_leskext-emb_semeval2013` |
-| naive-bayes | semeval2013 | `2026-10-30_144948_naive-bayes_semeval2013` |
-| wn-first-sense | semeval2015 | `2026-10-30_144950_wn-first-sense_semeval2015` |
-| mfs-semcor | semeval2015 | `2026-10-30_144950_mfs-semcor_semeval2015` |
-| simplified-lesk | semeval2015 | `2026-10-30_144951_simplified-lesk_semeval2015` |
-| extended-lesk | semeval2015 | `2026-10-30_144951_extended-lesk_semeval2015` |
-| extended-lesk-idf | semeval2015 | `2026-10-30_144951_extended-lesk-idf_semeval2015` |
-| leskext-emb | semeval2015 | `2026-10-30_144951_leskext-emb_semeval2015` |
-| naive-bayes | semeval2015 | `2026-10-30_144951_naive-bayes_semeval2015` |
-| wn-first-sense | ALL | `2026-10-30_145009_wn-first-sense_ALL` |
-| mfs-semcor | ALL | `2026-10-30_145009_mfs-semcor_ALL` |
-| simplified-lesk | ALL | `2026-10-30_145009_simplified-lesk_ALL` |
-| extended-lesk | ALL | `2026-10-30_145009_extended-lesk_ALL` |
-| extended-lesk-idf | ALL | `2026-10-30_145009_extended-lesk-idf_ALL` |
-| leskext-emb | ALL | `2026-10-30_145009_leskext-emb_ALL` |
-| naive-bayes | ALL | `2026-10-30_145010_naive-bayes_ALL` |
+| wn-first-sense | senseval2 | `2026-11-04_133012_wn-first-sense_senseval2` |
+| mfs-semcor | senseval2 | `2026-11-04_133013_mfs-semcor_senseval2` |
+| simplified-lesk | senseval2 | `2026-11-04_133013_simplified-lesk_senseval2` |
+| extended-lesk | senseval2 | `2026-11-04_133013_extended-lesk_senseval2` |
+| extended-lesk-idf | senseval2 | `2026-11-04_133013_extended-lesk-idf_senseval2` |
+| leskext-emb | senseval2 | `2026-11-04_133013_leskext-emb_senseval2` |
+| naive-bayes | senseval2 | `2026-11-04_133013_naive-bayes_senseval2` |
+| wn-first-sense | senseval3 | `2026-11-04_133020_wn-first-sense_senseval3` |
+| mfs-semcor | senseval3 | `2026-11-04_133020_mfs-semcor_senseval3` |
+| simplified-lesk | senseval3 | `2026-11-04_133020_simplified-lesk_senseval3` |
+| extended-lesk | senseval3 | `2026-11-04_133021_extended-lesk_senseval3` |
+| extended-lesk-idf | senseval3 | `2026-11-04_133021_extended-lesk-idf_senseval3` |
+| leskext-emb | senseval3 | `2026-11-04_133021_leskext-emb_senseval3` |
+| naive-bayes | senseval3 | `2026-11-04_133021_naive-bayes_senseval3` |
+| wn-first-sense | semeval2007 | `2026-11-04_133024_wn-first-sense_semeval2007` |
+| mfs-semcor | semeval2007 | `2026-11-04_133024_mfs-semcor_semeval2007` |
+| simplified-lesk | semeval2007 | `2026-11-04_133024_simplified-lesk_semeval2007` |
+| extended-lesk | semeval2007 | `2026-11-04_133024_extended-lesk_semeval2007` |
+| extended-lesk-idf | semeval2007 | `2026-11-04_133024_extended-lesk-idf_semeval2007` |
+| leskext-emb | semeval2007 | `2026-11-04_133024_leskext-emb_semeval2007` |
+| naive-bayes | semeval2007 | `2026-11-04_133024_naive-bayes_semeval2007` |
+| wn-first-sense | semeval2013 | `2026-11-04_133029_wn-first-sense_semeval2013` |
+| mfs-semcor | semeval2013 | `2026-11-04_133029_mfs-semcor_semeval2013` |
+| simplified-lesk | semeval2013 | `2026-11-04_133029_simplified-lesk_semeval2013` |
+| extended-lesk | semeval2013 | `2026-11-04_133029_extended-lesk_semeval2013` |
+| extended-lesk-idf | semeval2013 | `2026-11-04_133029_extended-lesk-idf_semeval2013` |
+| leskext-emb | semeval2013 | `2026-11-04_133029_leskext-emb_semeval2013` |
+| naive-bayes | semeval2013 | `2026-11-04_133029_naive-bayes_semeval2013` |
+| wn-first-sense | semeval2015 | `2026-11-04_133032_wn-first-sense_semeval2015` |
+| mfs-semcor | semeval2015 | `2026-11-04_133032_mfs-semcor_semeval2015` |
+| simplified-lesk | semeval2015 | `2026-11-04_133032_simplified-lesk_semeval2015` |
+| extended-lesk | semeval2015 | `2026-11-04_133032_extended-lesk_semeval2015` |
+| extended-lesk-idf | semeval2015 | `2026-11-04_133032_extended-lesk-idf_semeval2015` |
+| leskext-emb | semeval2015 | `2026-11-04_133032_leskext-emb_semeval2015` |
+| naive-bayes | semeval2015 | `2026-11-04_133032_naive-bayes_semeval2015` |
+| wn-first-sense | ALL | `2026-11-04_133055_wn-first-sense_ALL` |
+| mfs-semcor | ALL | `2026-11-04_133056_mfs-semcor_ALL` |
+| simplified-lesk | ALL | `2026-11-04_133056_simplified-lesk_ALL` |
+| extended-lesk | ALL | `2026-11-04_133056_extended-lesk_ALL` |
+| extended-lesk-idf | ALL | `2026-11-04_133056_extended-lesk-idf_ALL` |
+| leskext-emb | ALL | `2026-11-04_133056_leskext-emb_ALL` |
+| naive-bayes | ALL | `2026-11-04_133056_naive-bayes_ALL` |
