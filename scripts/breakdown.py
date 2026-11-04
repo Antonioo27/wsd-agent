@@ -1,4 +1,6 @@
-"""F1 on ALL by PoS, by polysemy and by router route (docs/DECISIONS.md, D-022).
+"""F1 on ALL by PoS, polysemy and router route, and costs of the LLM systems.
+
+See docs/DECISIONS.md, D-022 (breakdown) and D-023 (costs).
 
 Nothing is run again: the predictions come from the most recent run on ALL of
 each system in results/ (scripts/run_baselines.py, scripts/run_llm_direct.py,
@@ -10,6 +12,9 @@ The route of an instance is the one given by the router of agents v1 and v2
 (the same for both, checked here): monosemous, agreement (fast answer = MFS
 vote = Lesk+emb vote, accepted) or disagreement (sent to deepen or to the
 ReAct loop). It is a property of the instance, so every system is split by it.
+
+The costs of the LLM systems (requests and tokens) are summed from the calls
+recorded in the outcomes.jsonl of their runs (src/wsd_agent/costs.py).
 
 Usage:
     uv run python scripts/breakdown.py
@@ -32,6 +37,8 @@ from wsd_agent.breakdown import (
     score_groups,
 )
 from wsd_agent.corpus import load_corpus
+from wsd_agent.costs import Cost, load_calls, total_cost
+from wsd_agent.gold import load_gold
 from wsd_agent.predictions import RESULTS_DIR, git_state, run_scorer
 from wsd_agent.wordnet import load_wordnet
 
@@ -75,6 +82,11 @@ PAPER_TABLE4 = {
 MUST_MATCH_TABLE4 = ["wn-first-sense", "mfs-semcor", *PAPER_SYSTEMS]
 
 POS_NAMES = {"NOUN": "Nomi", "VERB": "Verbi", "ADJ": "Aggettivi", "ADV": "Avverbi"}
+LLM_SYSTEMS = ["llm-direct-minimal", "llm-direct-high", "agent-v1-deep-high",
+               "agent-v2-react-high"]
+# Requests per minute of the free plan for Gemma 4 (D-015).
+FREE_REQUESTS_PER_MINUTE = 30
+
 ROUTE_NAMES = {"monosemous": "Monosemiche", "agreement": "Accordo (accettate)",
                "disagreement": "Disaccordo (approfondite)"}
 
@@ -105,6 +117,98 @@ def _table(title_cells: list[str], scores: dict, overall: dict, order: list[str]
             cells.append(cell)
         cells.append(f"{overall[system].f1}")
         lines.append("| " + " | ".join(cells) + " |")
+    return lines
+
+
+def correct_answers(gold_path: Path, predictions_path: Path) -> int:
+    """Number of predictions that are one of the gold keys of their instance."""
+    gold = load_gold(gold_path)
+    predictions = load_gold(predictions_path)  # same format, one key per line
+    return sum(keys[0] in gold[i] for i, keys in predictions.items())
+
+
+def _cost_section(runs: dict, routes: dict[str, str], overall: dict) -> list[str]:
+    calls = {s: load_calls(runs[s]["run_dir"] / "outcomes.jsonl") for s in LLM_SYSTEMS}
+    costs = {s: total_cost(calls[s]) for s in LLM_SYSTEMS}
+    n = len(routes)
+    for s in LLM_SYSTEMS:
+        if calls[s].keys() != routes.keys():
+            raise RuntimeError(f"{s}: the run does not cover the instances of ALL")
+
+    def tokens(c: Cost) -> int:
+        return c.input_tokens + c.thoughts_tokens
+
+    lines = [
+        "## Costi dei sistemi LLM",
+        "",
+        "Richieste e token sommati dalle chiamate registrate in `outcomes.jsonl` (D-023), con i",
+        "conteggi riportati dall'API. Si contano solo le chiamate riuscite, cioè quelle di un run",
+        "senza errori di rete; non si contano i pochi token della risposta visibile (il numero",
+        "del senso o la chiamata a un tool), che `outcomes.jsonl` non registra. Fra parentesi",
+        f"la media per istanza, su tutte le {n:,} istanze di ALL. Le ore minime sono le richieste",
+        f"divise per il limite gratuito di {FREE_REQUESTS_PER_MINUTE} richieste al minuto (D-015):",
+        "un conto, non una misura; il limite sui token al minuto può allungarle.",
+        "",
+        ("| Sistema | Richieste | Token in ingresso | Token di ragionamento "
+         "| Chiamate tagliate a 4096 token | Ore minime |"),
+        "|---|---|---|---|---|---|",
+    ]
+    for s in LLM_SYSTEMS:
+        c = costs[s]
+        hours = c.requests / FREE_REQUESTS_PER_MINUTE / 60
+        lines.append(
+            f"| {RUN_SYSTEMS[s]} | {c.requests:,} ({c.requests / n:.2f}) "
+            f"| {c.input_tokens:,} ({c.input_tokens / n:.0f}) "
+            f"| {c.thoughts_tokens:,} ({c.thoughts_tokens / n:.0f}) | {c.cut:,} | {hours:.1f} |"
+        )
+
+    lines += [
+        "",
+        "### Per strada del router",
+        "",
+        "Media per istanza del gruppo: richieste, e token in ingresso + di ragionamento. Le",
+        "monosemiche non costano nulla a nessun sistema: la risposta è l'unica candidata.",
+        "",
+        ("| Sistema | Accordo: richieste | Accordo: token | Disaccordo: richieste "
+         "| Disaccordo: token |"),
+        "|---|---|---|---|---|",
+    ]
+    for s in LLM_SYSTEMS:
+        cells = []
+        for label in ("agreement", "disagreement"):
+            c = total_cost(calls[s], [i for i, r in routes.items() if r == label])
+            cells += [f"{c.requests / c.instances:.2f}", f"{tokens(c) / c.instances:,.0f}"]
+        lines.append(f"| {RUN_SYSTEMS[s]} | " + " | ".join(cells) + " |")
+
+    base = LLM_SYSTEMS[0]
+    correct = {}
+    for s in LLM_SYSTEMS:
+        correct[s] = correct_answers(ALL_GOLD, runs[s]["run_dir"] / "predictions.key")
+        # The count must agree with the recall printed by the official scorer.
+        if abs(100 * correct[s] / n - overall[s].recall) > 0.051:
+            raise RuntimeError(f"{s}: {correct[s]} correct answers but recall {overall[s].recall}")
+    lines += [
+        "",
+        "### Costo del guadagno",
+        "",
+        f"Rispetto al {RUN_SYSTEMS[base].lower()}: risposte giuste in più, e quanto costa",
+        "ognuna in token (ingresso + ragionamento).",
+        "",
+        ("| Sistema | Risposte giuste | In più | Richieste in più | Token in più "
+         "| Token in più per risposta giusta in più |"),
+        "|---|---|---|---|---|---|",
+    ]
+    for s in LLM_SYSTEMS:
+        if s == base:
+            lines.append(f"| {RUN_SYSTEMS[s]} | {correct[s]:,} | - | - | - | - |")
+            continue
+        gained = correct[s] - correct[base]
+        extra = tokens(costs[s]) - tokens(costs[base])
+        per_gain = f"{extra / gained:,.0f}" if gained > 0 else "-"
+        lines.append(
+            f"| {RUN_SYSTEMS[s]} | {correct[s]:,} | {gained:+,} "
+            f"| {costs[s].requests - costs[base].requests:+,} | {extra:+,} | {per_gain} |"
+        )
     return lines
 
 
@@ -199,6 +303,8 @@ def main() -> None:
         "",
         *_table(counted("route", ROUTE_NAMES), scores["route"], overall, list(ROUTE_LABELS),
                 names),
+        "",
+        *_cost_section(runs, routes, overall),
         "",
         "## Run usati",
         "",

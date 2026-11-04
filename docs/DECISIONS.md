@@ -682,3 +682,32 @@ Fra il 16% e il 22% delle istanze in disaccordo va al ripiego, perché l'approfo
 - codice in `src/wsd_agent/breakdown.py` (etichette e punteggio dei sottoinsiemi), script `scripts/breakdown.py`, test `tests/test_breakdown.py`;
 - `docs/BREAKDOWN.md` va rigenerato a commit pulito, perché la sua intestazione riporta lo stato del working tree, come `RESULTS.md`;
 - la parte "costi" dello step (token e richieste per sistema) non è ancora fatta.
+
+## D-023 — Costi dei sistemi LLM (2026-11-04)
+**Contesto**: la parte "costi" dello step "Breakdown per PoS e polisemia; costi" della Fase 4. `outcomes.jsonl` registra ogni chiamata riuscita con i token in ingresso e di ragionamento riportati dall'API e con il `finish_reason`.
+
+**Decisioni** (di Antonio, le tre opzioni consigliate):
+1. **Cosa misurare**: (A) richieste, token in ingresso, token di ragionamento e chiamate tagliate a 4.096 token, più un tempo minimo derivato: richieste / 30 richieste al minuto, il limite gratuito di D-015. Scartate: (B) aggiungere la latenza misurata, che per v2 manca proprio nel ciclo, perché la cache della chat non la salva, mentre la durata dei run originali è falsata da sospensioni, errori di rete e rilanci; (C) un costo in euro, perché Gemma sull'API è gratis e un listino di un altro modello non descriverebbe il nostro sistema.
+2. **Dove**: (A) una sezione "Costi" in `docs/BREAKDOWN.md`, dallo stesso script. Scartata: (B) un `docs/COSTS.md` separato.
+3. **Divisione per strada del router e costo del guadagno**: sì. Per ogni sistema, rispetto al prompt spento: risposte giuste in più e token in più per ognuna.
+
+**Cosa non si conta**: i tentativi falliti (rete, errori 500), che dipendono dalla connessione e non dal sistema, e i token della risposta visibile, che `outcomes.jsonl` non registra: sono pochi per chiamata, il numero del senso o una chiamata a un tool. Il tempo minimo considera solo il limite sulle richieste: il limite di 16K token al minuto può allungarlo, e non abbiamo verificato quali token conti.
+
+**Risultati su ALL** (7.253 istanze, run a 317d42e):
+
+| Sistema | Richieste | Token in ingresso | Token di ragionamento | Tagli | Ore minime | Risposte giuste |
+|---|---|---|---|---|---|---|
+| Prompt diretto spento | 5.937 | 1.641.706 | 3 | 0 | 3,3 | 5.959 |
+| Prompt diretto acceso | 5.937 | 1.641.706 | 6.259.456 | 514 | 3,3 | 5.875 |
+| v1 accesa | 8.921 | 4.835.680 | 5.194.458 | 574 | 5,0 | 6.111 |
+| v2 accesa | 19.891 | 21.633.905 | 5.768.802 | 212 | 11,1 | 6.143 |
+
+**Cosa si vede**:
+- **Il prompt acceso dà 84 risposte giuste in meno di quello spento**, eppure ha una F1 più alta (84,0 contro 82,3). Il motivo: sulle 514 istanze tagliate non risponde, e sulle altre è più preciso (P 87,2 contro 82,5). La F1 premia l'astensione quando sale la precisione. Il ragionamento acceso senza agente non aumenta le risposte giuste: le rende più selettive. Il conto delle risposte giuste è verificato contro la recall dello scorer: 5.875 / 7.253 = 81,0.
+- **Il router fa risparmiare**: sulle 2.953 istanze in accordo gli agenti spendono 236 token per istanza (solo la chiamata veloce), contro 1.054 del prompt acceso.
+- **Costo del guadagno**, rispetto al prompt spento: v1 +152 risposte giuste, circa 55.000 token ciascuna; v2 +184, circa 140.000 token ciascuna. Fra v2 e v1: +32 risposte giuste per 17,4 milioni di token in più (circa 543.000 a risposta), con una differenza non significativa (McNemar p = 0,063, D-021).
+- **v2 costa soprattutto in token in ingresso**: 21,6 milioni, 13 volte quelli del prompt diretto, perché ogni turno del ciclo rimanda tutta la conversazione, con i risultati dei tool. Il ragionamento totale è invece inferiore a quello del prompt acceso (5,8 milioni contro 6,3): v2 ragiona solo sulle istanze in disaccordo e taglia meno (212 contro 514).
+
+**Conseguenze**:
+- codice in `src/wsd_agent/costs.py`, test `tests/test_costs.py`, sezione "Costi dei sistemi LLM" di `scripts/breakdown.py`;
+- da discutere nel report: v2 è il sistema migliore per F1, ma il guadagno su v1 costa molto e non è significativo; v1 sembra il miglior compromesso fra costo e risultato (lettura da discutere con Antonio).
