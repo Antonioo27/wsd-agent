@@ -711,3 +711,37 @@ Fra il 16% e il 22% delle istanze in disaccordo va al ripiego, perché l'approfo
 **Conseguenze**:
 - codice in `src/wsd_agent/costs.py`, test `tests/test_costs.py`, sezione "Costi dei sistemi LLM" di `scripts/breakdown.py`;
 - da discutere nel report: v2 è il sistema migliore per F1, ma il guadagno su v1 costa molto e non è significativo; v1 sembra il miglior compromesso fra costo e risultato (lettura da discutere con Antonio).
+
+## D-024 — Nessuna iterazione del testo del prompt (2026-11-04)
+**Contesto**: lo step della Fase 3 "Iterazione del prompt sul dev set". Tutti i sistemi LLM usano lo stesso prompt base, quello di D-015 e D-016: il prompt diretto, identico per ragionamento spento e acceso. v1 gli aggiunge gli indizi (D-019), v2 la descrizione dei tool (D-020). Nessun testo è stato riscritto dopo aver visto i risultati sul dev. Sul dev abbiamo iterato l'architettura e la configurazione (ragionamento acceso, passaggio da v1 a v2, catena di ripiego dopo un taglio), non il testo. L'unica modifica a un prompt, l'ordine degli iperonimi (D-019), è una correzione di riproducibilità.
+
+**Opzioni**: (A) non iterare il testo, e dichiararlo; (B) come A, più una variante di prompt misurata come analisi, cioè l'ordine dei sensi mescolato già previsto in D-016, candidata per l'ablation; (C) iterare il prompt sul dev e rifare tutti i run di test.
+
+**Decisione** (di Antonio): A.
+
+**Motivazione**:
+- i confronti restano alla pari: la differenza fra prompt diretto e agenti viene dai tool e dal ciclo, non da un prompt più curato per un solo sistema;
+- il dev ha 455 istanze, e già v1 contro v2 lì non è significativo (p = 0,34): scegliere fra varianti di prompt su differenze di 1-2 punti vorrebbe dire inseguire il rumore;
+- C costerebbe giorni di richieste.
+
+**Conseguenze**: nel report si dichiara che il prompt non è stato ottimizzato, quindi i numeri sono probabilmente un limite inferiore di quello che l'LLM può fare.
+
+## D-025 — Ablation sui tool del ciclo ReAct (2026-11-04)
+**Contesto**: lo step "Ablation sui tool" della Fase 4, per rispondere alla domanda del brief "quanto contribuisce ogni tool?". Uso dei tool nella v2 su senseval2 (914 istanze nel ciclo): `lesk_overlap` 914 chiamate, sempre come primo tool; `lesk_emb_scores` 871; `semcor_examples` 1.351; `related_senses` 141; `sense_frequency` 15.
+
+**Decisioni** (di Antonio, le opzioni consigliate):
+1. **Dataset**: (A) senseval2, il più grande (914 istanze nel ciclo, tutte le PoS), per avere più potenza statistica. Scartate: (B) semeval2015, 426 istanze, circa 5 ore per run, ma con poca potenza; (C) senseval3, 770 istanze, che risparmia poco tempo rispetto a senseval2.
+2. **Tool**: (A) togliere uno alla volta i 4 tool usati davvero (`semcor_examples`, `lesk_overlap`, `lesk_emb_scores`, `related_senses`), per 4 run. Scartate: (B) anche `sense_frequency`, come controllo del rumore dovuto al solo cambio di prompt, un run in più; (C) ablation a famiglie, 2 run, che non dice nulla sul singolo tool.
+
+**Cosa resta fisso**: il router, la risposta veloce, il limite di 4 chiamate, l'obbligo di un tool al primo turno, la catena di ripiego e il ragionamento acceso. Si cambia solo il ciclo: il tool tolto sparisce dal prompt e dai tool dati al modello. La frase "compare them with semcor_examples or related_senses" cita solo il tool rimasto.
+
+**Perché costa solo il ciclo**: la cache è indicizzata dal testo esatto della richiesta. La risposta veloce e il ripiego senza indizi sono le stesse richieste dei run già fatti, quindi vengono dalla cache. Il router usa voti calcolati in locale, quindi manda nel ciclo le stesse 914 istanze del run completo: il confronto istanza per istanza è appaiato. Il prompt del ciclo invece cambia, e ogni sua richiesta è nuova: circa 4.200 richieste per run, circa 11-12 ore al ritmo osservato di circa 6 richieste al minuto (frena il limite sui token, D-020).
+
+**Realizzazione**:
+- `agent_instructions(without_tools)` in `src/wsd_agent/agent.py` genera le istruzioni del prompt; `build_react_graph` e `ReActAgent` ricevono i tool da escludere;
+- `scripts/run_agent.py --without-tool NOME`: il sistema si chiama per esempio `agent-v2-react-high-no-semcor_examples`, e `config.json` registra `without_tools` e il prompt usato;
+- senza tool esclusi le istruzioni sono identiche a quelle dei run della v2. Lo controllano un test sul testo e un replay delle prime 40 istanze del dev, con 0 richieste.
+
+**Prova di 20 istanze** su senseval2 senza `semcor_examples`: 0 richieste del prompt diretto, 43 del ciclo su 10 istanze. Il modello usa `related_senses` al posto del tool tolto (14 chiamate). Un errore 500 INTERNAL di Google: nei run completi si rilancia il comando, e partono solo le richieste fallite.
+
+**Valutazione prevista**: per ogni run, F1 con lo scorer ufficiale su senseval2, McNemar contro la v2 completa sulle stesse istanze, e quali tool il modello usa al posto di quello tolto.

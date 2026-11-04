@@ -7,6 +7,8 @@ Lesk+emb vote) send new requests, with thinking off or on (--deep-thinking):
 - version 1: one call with the evidence of the five tools;
 - version 2: a ReAct loop where the LLM calls the tools it wants (at most 4);
   when it gives no valid answer, the direct prompt without evidence answers.
+  --without-tool leaves a tool out of the loop (ablation, D-025); the system
+  name gets a "-no-<tool>" suffix.
 
 The run is saved in results/ with outcomes.jsonl (one line per instance:
 route, fast/MFS/Lesk+emb/deepened/final answers, the LLM replies; in version 2
@@ -17,6 +19,8 @@ Usage:
     uv run --env-file .env python scripts/run_agent.py --deep-thinking MINIMAL
     uv run --env-file .env python scripts/run_agent.py --deep-thinking HIGH --workers 10
     uv run --env-file .env python scripts/run_agent.py --version 2 --deep-thinking HIGH
+    uv run --env-file .env python scripts/run_agent.py --version 2 --deep-thinking HIGH \
+        --dataset senseval2 --without-tool semcor_examples
     uv run --env-file .env python scripts/run_agent.py --limit 20   # smoke test, not saved
 """
 
@@ -31,12 +35,13 @@ from pathlib import Path
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from wsd_agent.agent import (
-    AGENT_INSTRUCTIONS,
     LAST_TURN,
     MAX_TOOL_CALLS,
+    TOOL_NAMES,
     HybridAgent,
     ReActAgent,
     WSDState,
+    agent_instructions,
 )
 from wsd_agent.chat import DiskCache, chat_model
 from wsd_agent.corpus import load_corpus
@@ -142,7 +147,14 @@ def main():
     parser.add_argument("--max-output-tokens", type=int, default=4096)
     parser.add_argument("--limit", type=int, help="only the first N instances; the run is not saved")
     parser.add_argument("--outcomes", type=Path, help="also write outcomes.jsonl here (e.g. with --limit)")
+    parser.add_argument("--without-tool", action="append", default=[], choices=TOOL_NAMES,
+                        metavar="TOOL", help="version 2 only: leave TOOL out of the ReAct loop "
+                        f"(repeatable; one of {', '.join(TOOL_NAMES)})")
     args = parser.parse_args()
+    if args.without_tool and args.version != 2:
+        parser.error("--without-tool needs --version 2")
+    # In TOOL_NAMES order, so the system name does not depend on the order of the options.
+    without_tools = [name for name in TOOL_NAMES if name in args.without_tool]
 
     folder = FRAMEWORK / "Evaluation_Datasets" / args.dataset
     corpus = load_corpus(folder / f"{args.dataset}.data.xml")
@@ -160,10 +172,11 @@ def main():
         cached_before = len(chat_cache)
         # The same limits for all the calls: requests and input tokens per minute.
         chat = chat_model(deep_config, chat_cache, fast_llm.limiter, fast_llm.token_limiter)
-        agent = ReActAgent(tools, fast_llm, deep_llm, chat)
+        agent = ReActAgent(tools, fast_llm, deep_llm, chat, without_tools)
 
     print(f"{args.dataset}: {len(instances)} instances, version {args.version}, deepening with "
-          f"thinking {args.deep_thinking}, {args.workers} workers", flush=True)
+          f"thinking {args.deep_thinking}, {args.workers} workers"
+          + (f", without {', '.join(without_tools)}" if without_tools else ""), flush=True)
     done = [0]
 
     def progress(state):
@@ -232,7 +245,8 @@ def main():
             "stats": stats,
         }
     else:
-        system = f"agent-v2-react-{args.deep_thinking.lower()}"
+        system = f"agent-v2-react-{args.deep_thinking.lower()}" + "".join(
+            f"-no-{name}" for name in without_tools)
         params = {
             "architecture": "hybrid v2: fast answer -> router (fast = MFS = Lesk+emb) -> accept | "
                             "ReAct loop (agent <-> ToolNode) -> validate -> no_evidence",
@@ -241,7 +255,9 @@ def main():
             "deep_thinking_level": args.deep_thinking,
             "max_output_tokens": args.max_output_tokens,
             "workers": args.workers,
-            "agent_prompt": "direct prompt without its last line + " + " ".join(AGENT_INSTRUCTIONS),
+            "agent_prompt": "direct prompt without its last line + "
+                            + " ".join(agent_instructions(without_tools)),
+            "without_tools": without_tools,
             "tool_choice": f"any at the first turn, then auto; after {MAX_TOOL_CALLS} tool calls "
                            f"a last turn without tools: {LAST_TURN!r}",
             "invalid_agent_answer": "direct prompt with the same thinking, without evidence; "

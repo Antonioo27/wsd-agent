@@ -1,7 +1,7 @@
 # Roadmap
 
 Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'ha verificato.
-**Step corrente**: Fase 4. Fatti: run completi su tutti i dataset e ALL (D-021; F1 ALL: v2 84,7, v1 84,3, prompt acceso 84,0, spento 82,3; McNemar su ALL v2 contro v1 p = 0,063) e breakdown con costi (D-022, D-023), in `docs/BREAKDOWN.md` generato a commit pulito 868f3a0: le 20 F1 di controllo coincidono con la Tabella 4; sulle 2.984 istanze in disaccordo v2 73,3, v1 72,3, prompt acceso 71,9, spento 67,4; richieste su ALL 5.937 (prompt diretto), 8.921 (v1), 19.891 (v2); il prompt acceso dà 84 risposte giuste in meno di quello spento. Prossimo: scegliere fra ablation sui tool, error analysis qualitativa e la chiusura dei test di significatività: il McNemar su ALL e per dataset è già in D-021, ma calcolato con uno script fuori dal repo; per spuntare la casella va portato nel repo con un test.
+**Step corrente**: Fase 4, ablation sui tool (D-025): v2 accesa su senseval2 togliendo uno alla volta `semcor_examples`, `lesk_overlap`, `lesk_emb_scores`, `related_senses` (4 run da circa 4.200 richieste e 11-12 ore). Fatto: opzione `--without-tool` in `scripts/run_agent.py`, test, replay della v2 completa con 0 richieste, prova di 20 istanze. Prossimo: commit, poi i 4 run uno alla volta; nel frattempo test di significatività nel repo ed error analysis. Prima: breakdown e costi (D-022, D-023, `docs/BREAKDOWN.md`); run completi (D-021; F1 ALL: v2 84,7, v1 84,3, prompt acceso 84,0, spento 82,3); prompt non iterato per scelta (D-024).
 
 ## Fase 0 — Setup e comprensione
 - [x] Rilettura condivisa di `CLAUDE.md` e `docs/`; elenco dubbi aperti
@@ -32,7 +32,7 @@ Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'
 - [x] Tool wrappati per LangGraph (estrattore, Lesk, similarità) (D-017)
 - [x] Scelta dell'architettura del grafo (ReAct / pipeline / ibrido) → `DECISIONS.md` (D-018: ibrida)
 - [x] Implementazione grafo + validazione + fallback + cache (D-019: F1 78,1 con approfondimento senza ragionamento, 81,6 con)
-- [ ] Iterazione del prompt sul dev set (SemEval-2007)
+- [x] Iterazione del prompt sul dev set (SemEval-2007): non fatta per scelta, iterata l'architettura (D-024)
 
 ## Fase 4 — Esperimenti
 - [x] Run completi su tutti i dataset e ALL (D-021)

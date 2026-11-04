@@ -225,20 +225,49 @@ def build_graph(tools: WSDTools, fast_llm: LLM, deep_llm: LLM):
 
 MAX_TOOL_CALLS = 4  # per instance (D-020); then the model must answer
 
-AGENT_INSTRUCTIONS = [
-    "You can call tools to gather evidence about the senses of the target word before answering:",
-    ("- sense_frequency: how often each sense is annotated in SemCor. "
-     "Frequent senses are not always the right ones."),
-    "- lesk_overlap: words the sentence shares with each sense's definition and examples.",
-    "- lesk_emb_scores: semantic similarity between the document and each sense's definition.",
-    "- semcor_examples(sense): real sentences where the word has that sense.",
-    "- related_senses(sense): synonyms, more general and more specific concepts of that sense.",
-    "Every tool is imperfect: use them to test your hypotheses, not as votes.",
-    ("When you hesitate between senses, compare them with semcor_examples or related_senses "
-     "before deciding."),
-    (f"You can call at most {MAX_TOOL_CALLS} tools. "
-     "When you are done, answer with the number of the sense only."),
-]
+# The tools of the ReAct loop, in the order of the prompt and of langchain_tools().
+TOOL_NAMES = ("sense_frequency", "lesk_overlap", "lesk_emb_scores", "semcor_examples",
+              "related_senses")
+_TOOL_LINES = {
+    "sense_frequency": ("- sense_frequency: how often each sense is annotated in SemCor. "
+                        "Frequent senses are not always the right ones."),
+    "lesk_overlap": "- lesk_overlap: words the sentence shares with each sense's definition and examples.",
+    "lesk_emb_scores": ("- lesk_emb_scores: semantic similarity between the document and each "
+                        "sense's definition."),
+    "semcor_examples": "- semcor_examples(sense): real sentences where the word has that sense.",
+    "related_senses": ("- related_senses(sense): synonyms, more general and more specific "
+                       "concepts of that sense."),
+}
+# Tools the prompt suggests to compare two senses with.
+_COMPARE_TOOLS = ("semcor_examples", "related_senses")
+
+
+def agent_instructions(without_tools: Iterable[str] = ()) -> list[str]:
+    """The tool instructions of the ReAct prompt, without the tools named in without_tools.
+
+    With no tool left out they are the prompt of every v2 run (D-020); leaving
+    tools out is the ablation of D-025.
+    """
+    without = set(without_tools)
+    if unknown := without - set(TOOL_NAMES):
+        raise ValueError(f"unknown tools: {sorted(unknown)}")
+    kept = [name for name in TOOL_NAMES if name not in without]
+    if not kept:
+        raise ValueError("at least one tool must be left")
+    lines = [
+        "You can call tools to gather evidence about the senses of the target word before answering:",
+        *(_TOOL_LINES[name] for name in kept),
+        "Every tool is imperfect: use them to test your hypotheses, not as votes.",
+    ]
+    if compare := [name for name in _COMPARE_TOOLS if name in kept]:
+        lines.append(f"When you hesitate between senses, compare them with {' or '.join(compare)} "
+                     "before deciding.")
+    lines.append(f"You can call at most {MAX_TOOL_CALLS} tools. "
+                 "When you are done, answer with the number of the sense only.")
+    return lines
+
+
+AGENT_INSTRUCTIONS = agent_instructions()
 LAST_TURN = "You have used all your tool calls. Answer now with the number of the sense only."
 
 # Errors of a wrong request: a bug to fix, not bad luck to fall back from.
@@ -246,9 +275,12 @@ _WRONG_REQUEST = (ModelInvalidRequestError, ModelAuthenticationError,
                   ModelPermissionDeniedError, ModelNotFoundError)
 
 
-def build_agent_prompt(instance: Instance, senses: list[Candidate]) -> str:
+def build_agent_prompt(
+    instance: Instance, senses: list[Candidate], without_tools: Iterable[str] = ()
+) -> str:
     """The direct prompt, without its last line, followed by the tool instructions."""
-    return "\n".join([*build_prompt(instance, senses).splitlines()[:-1], "", *AGENT_INSTRUCTIONS])
+    return "\n".join([*build_prompt(instance, senses).splitlines()[:-1], "",
+                      *agent_instructions(without_tools)])
 
 
 def tool_calls_made(messages: list[AnyMessage]) -> int:
@@ -264,22 +296,32 @@ class ReActState(WSDState, total=False):
     no_evidence_answer: int | None
 
 
-def build_react_graph(tools: WSDTools, fast_llm: LLM, deep_llm: LLM, chat: BaseChatModel):
+def build_react_graph(
+    tools: WSDTools, fast_llm: LLM, deep_llm: LLM, chat: BaseChatModel,
+    without_tools: Iterable[str] = (),
+):
     """Version 2: the deepening is a ReAct loop of chat and the tools (D-020).
 
     chat is the LangChain model of the loop (thinking on); deep_llm, with the
     same settings, answers the direct prompt without evidence when the loop
     gives no valid answer; if that fails too, the fast answer is kept.
+
+    without_tools leaves tools out of the loop, both from the prompt and from
+    the tools given to the model (ablation, D-025). The router does not use
+    the loop's tools, so the same instances reach the loop.
     """
+    without_tools = tuple(without_tools)
+    agent_instructions(without_tools)  # rejects unknown names, or leaving no tool
     tools_lock = threading.Lock()  # see build_graph
-    lc_tools = langchain_tools(tools, tools_lock)
+    lc_tools = [t for t in langchain_tools(tools, tools_lock) if t.name not in without_tools]
     first_turn = chat.bind_tools(lc_tools, tool_choice="any")  # at least one tool (D-020)
     next_turns = chat.bind_tools(lc_tools)  # the model decides: a tool or the answer
 
     def agent(state: ReActState) -> ReActState:
         conversation = state.get("messages", [])
         if not conversation:
-            new = [HumanMessage(build_agent_prompt(state["instance"], state["senses"]))]
+            new = [HumanMessage(build_agent_prompt(state["instance"], state["senses"],
+                                                   without_tools))]
             model = first_turn
         elif tool_calls_made(conversation) >= MAX_TOOL_CALLS:
             # No tools at all: Gemma ignores tool_choice="none" (D-020).
@@ -382,5 +424,6 @@ class HybridAgent:
 class ReActAgent(HybridAgent):
     """Version 2 of the agent: the same runs and predictions, with build_react_graph."""
 
-    def __init__(self, tools: WSDTools, fast_llm: LLM, deep_llm: LLM, chat: BaseChatModel):
-        self.graph = build_react_graph(tools, fast_llm, deep_llm, chat)
+    def __init__(self, tools: WSDTools, fast_llm: LLM, deep_llm: LLM, chat: BaseChatModel,
+                 without_tools: Iterable[str] = ()):
+        self.graph = build_react_graph(tools, fast_llm, deep_llm, chat, without_tools)

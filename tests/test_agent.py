@@ -9,10 +9,13 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from pydantic import Field
 
 from wsd_agent.agent import (
+    AGENT_INSTRUCTIONS,
     LAST_TURN,
     MAX_TOOL_CALLS,
+    TOOL_NAMES,
     HybridAgent,
     ReActAgent,
+    agent_instructions,
     build_agent_prompt,
     build_deepen_prompt,
     gather_evidence,
@@ -119,9 +122,11 @@ class ScriptedChat(FakeMessagesListChatModel):
     """Replies with the given messages in order; records the tool_choice of each turn."""
 
     tool_choices: list = Field(default_factory=list)
+    bound_tools: list = Field(default_factory=list)
     error: Exception | None = None
 
     def bind_tools(self, tools, tool_choice=None, **kwargs):
+        self.bound_tools.append([t.name for t in tools])
         return self.bind(tool_choice=tool_choice)
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
@@ -211,3 +216,54 @@ def test_agent_prompt_of_note(tools, by_id):
     assert lines[9].startswith("You can call tools")  # after 4 senses and a blank line
     assert lines[-1] == ("You can call at most 4 tools. "
                          "When you are done, answer with the number of the sense only.")
+
+
+# Ablation of the loop's tools (D-025).
+
+def test_instructions_without_ablation_are_the_prompt_of_the_v2_runs():
+    # Copied from the prompt of the runs (D-020): a single changed character would
+    # change every cache key of the loop, and a replay would send the requests again.
+    assert AGENT_INSTRUCTIONS == agent_instructions() == [
+        "You can call tools to gather evidence about the senses of the target word before answering:",
+        ("- sense_frequency: how often each sense is annotated in SemCor. "
+         "Frequent senses are not always the right ones."),
+        "- lesk_overlap: words the sentence shares with each sense's definition and examples.",
+        "- lesk_emb_scores: semantic similarity between the document and each sense's definition.",
+        "- semcor_examples(sense): real sentences where the word has that sense.",
+        "- related_senses(sense): synonyms, more general and more specific concepts of that sense.",
+        "Every tool is imperfect: use them to test your hypotheses, not as votes.",
+        ("When you hesitate between senses, compare them with semcor_examples or related_senses "
+         "before deciding."),
+        "You can call at most 4 tools. When you are done, answer with the number of the sense only.",
+    ]
+
+
+@pytest.mark.parametrize("left_out", TOOL_NAMES)
+def test_instructions_without_a_tool_do_not_mention_it(left_out):
+    lines = agent_instructions([left_out])
+    assert not any(left_out in line for line in lines)
+    assert len(lines) == len(AGENT_INSTRUCTIONS) - 1
+
+
+def test_the_compare_hint_names_only_the_tools_left():
+    lines = agent_instructions(["semcor_examples"])
+    assert "When you hesitate between senses, compare them with related_senses before deciding." in lines
+    lines = agent_instructions(["semcor_examples", "related_senses"])
+    assert not any(line.startswith("When you hesitate") for line in lines)
+
+
+def test_unknown_tools_or_no_tool_left_are_rejected():
+    with pytest.raises(ValueError, match="unknown tools"):
+        agent_instructions(["wikipedia"])
+    with pytest.raises(ValueError, match="at least one tool"):
+        agent_instructions(TOOL_NAMES)
+
+
+def test_ablated_loop_gives_the_model_only_the_other_tools(tools, by_id):
+    note = by_id["d000.s006.t000"]
+    chat = ScriptedChat(responses=[call("lesk_overlap", 1), AIMessage("1")])
+    state = ReActAgent(tools, StubLLM("2"), StubLLM("3"), chat, ["semcor_examples"]).run(note)
+    kept = [name for name in TOOL_NAMES if name != "semcor_examples"]
+    assert chat.bound_tools == [kept, kept]  # first turn and next turns
+    assert "semcor_examples" not in state["messages"][0].text
+    assert (state["route"], state["final_answer"]) == ("agent", 1)
