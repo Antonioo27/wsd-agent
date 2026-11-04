@@ -438,3 +438,213 @@ Fra i 202 casi d'accordo, 23 sono errori comuni a tutti e tre.
 - **Conclusione**: l'architettura funziona. Il router è una buona misura di fiducia, e con il ragionamento acceso l'approfondimento usa davvero gli indizi. Il vantaggio rispetto all'alternativa semplice, "ragiona sempre e, se ti blocchi, usa la risposta veloce", non è però dimostrabile sul dev set. I punti d'attacco per una versione 2 sono i 55 tagli a 4096 token e la tendenza a seguire i tool quando sono d'accordo.
 
 Run ufficiali: `results/2026-10-30_104602_agent-v1-deep-minimal_semeval2007` e `results/2026-10-30_104635_agent-v1-deep-high_semeval2007`. I run precedenti (2026-10-29_230148, 2026-10-29_232418, 2026-10-30_083833, 2026-10-30_084121, 2026-10-30_101201, 2026-10-30_101249) sono quelli prima del recupero dei fallimenti e della correzione.
+
+## D-020 — Agente ibrido, versione 2: approfondimento ReAct (2026-10-30)
+**Contesto**: nella v1 (D-019) il codice decide quali indizi dare al modello; è un *workflow* più che un *agente*. La v2 lascia scegliere i tool al modello, come previsto in D-018. Il resto del grafo resta uguale: preparazione, risposta veloce, router, 200 istanze accettate. Cambia solo il nodo di approfondimento, così v1 e v2 si confrontano sulle stesse 229 istanze. Client: `ChatGoogleGenerativeAI` di LangChain con `ToolNode` e `tools_condition`, come deciso in D-018.
+
+**Verifiche preliminari** (2026-10-30):
+- la documentazione ufficiale ("Run Gemma with the Gemini API") conferma il function calling su `gemma-4-26b-a4b-it`;
+- la prova su *note* con ragionamento spento: il modello chiama `sense_frequency`, legge il risultato e risponde. La chiamata porta una *thought signature* da rimandare al giro successivo;
+- con ragionamento acceso, sulla stessa istanza, il modello **non chiama alcun tool** e risponde dopo 879 token;
+- limiti del modello letti dall'API: 262.144 token in ingresso, **32.768 in uscita**.
+
+**Misura sui 55 approfondimenti tagliati a 4096 token nella v1**: stessi prompt, limite 8192, 19 minuti. Esiti:
+- 20 risposte, di cui 10 giuste (la risposta veloce sugli stessi casi: 7);
+- 33 di nuovo tagliate;
+- 2 fallite per errori dell'API.
+
+Le risposte arrivano dopo una mediana di 5.044 token di ragionamento, cioè 2–3 minuti. Il modello non converge: oscilla fra sensi vicini. Sono gli indizi a scatenarlo: sulle stesse 55 istanze il prompt diretto acceso viene tagliato solo 17 volte.
+
+Giuste su 55 con ciascuna rete di sicurezza:
+
+| Rete di sicurezza | Giuste su 55 |
+|---|---|
+| Risposta veloce (v1) | 26 |
+| Risposta forzata con ragionamento spento (stima dalla v1) | 24 |
+| Limite 8192, poi risposta veloce | 29 |
+| Ragionamento senza indizi (prompt diretto acceso), poi risposta veloce | 32 |
+
+**Decisioni** (le raccomandate, scelte da Antonio):
+1. **Giro tagliato**: si passa al ragionamento senza indizi (prompt diretto acceso, in cache sul dev); se anche quello è tagliato, si tiene la risposta veloce. Scartato il limite 8192: più lento e meno efficace. Avvertenza: la catena è scelta guardando il dev, il guadagno va confermato su ALL.
+2. **Uso dei tool**: al primo giro il modello deve chiamare almeno un tool (`function_calling_config` in modalità `ANY`), ma sceglie lui quale; dai giri successivi è libero.
+3. **Ragionamento nel ciclo**: acceso; al massimo 4 chiamate ai tool per istanza. Un run con ragionamento spento, se resta tempo.
+
+**Monitoraggio richiesto da Antonio**: quali tool chiama il modello, e quanto peso dà a ciascuno. Il timore è che segua sempre il senso più frequente. Il "peso" non si misura direttamente; si misura in modo indiretto. Per ogni istanza si registrano:
+- la sequenza delle chiamate: tool, argomenti, ordine;
+- il numero di giri e i token di ragionamento per giro.
+
+Nell'analisi si confrontano:
+- per ogni tool, la frequenza con cui la risposta finale coincide con il senso indicato dal tool, nelle istanze in cui il tool è stato chiamato e in quelle in cui non lo è stato;
+- la **frequenza con cui la risposta segue l'MFS** (risposta = voto di `sense_frequency`) con la **frequenza con cui l'MFS è giusto** (41 casi su 229 approfondite nella v1). Se la prima supera di molto la seconda, il modello si fida troppo della frequenza;
+- la frequenza delle risposte "senso 1" con la frequenza del gold "senso 1", perché anche l'ordine dei sensi in WordNet segue la frequenza.
+
+Se emerge una dipendenza eccessiva, i rimedi possibili sono un'ablation senza `sense_frequency` o un ordine dei sensi rimescolato.
+
+**Client LangChain: cache e limite di richieste** (2026-10-30, `src/wsd_agent/chat.py`):
+- `DiskCache` è una cache di LangChain (`BaseCache`) salvata in `cache/chat.jsonl`, nello stesso formato a righe JSON della nostra. La chiave è l'hash della chiave di LangChain, che contiene la conversazione fino a quel punto (LangChain azzera gli id dei messaggi) e le impostazioni del modello, compresi tool e `tool_choice`; della chiave API compare solo un segnaposto. Dalla conversazione si tolgono i metadati d'uso e di risposta, che non vengono inviati al modello: quando una risposta arriva dalla cache, LangChain vi aggiunge `total_cost: 0`, e senza questa pulizia il giro successivo di una conversazione rigiocata avrebbe una chiave diversa. Il problema l'ha trovato un test e la correzione è verificata con l'API. Il ciclo su *note* fatto girare due volte ha inviato 2 richieste la prima volta e 0 la seconda;
+- `SharedRateLimiter` adatta il nostro `RateLimiter` all'interfaccia di LangChain, così le chiamate del prompt diretto e quelle del ciclo ReAct restano insieme sotto il limite di 30 al minuto. Scartato l'`InMemoryRateLimiter` di LangChain (citato in D-018), che avrebbe un conteggio separato. I tentativi ripetuti sono quelli di LangChain (`max_retries=6`) e non passano dal limitatore;
+- anche il timeout e il numero di tentativi fanno parte della chiave: se si cambiano, le risposte vengono richieste di nuovo.
+
+**Misura con il limite massimo** (32.768 token) sui 33 casi ancora tagliati a 8192, interrotta su richiesta di Antonio dopo 27 casi. Esiti: 24 tagliati di nuovo, dopo circa 12 minuti di ragionamento ciascuno; 3 risposte, dopo circa 9.200 token di ragionamento. Alzare il limite non risolve: su questi casi il modello non converge.
+
+**Implementazione del nodo ReAct** (2026-10-30, `build_react_graph` in `src/wsd_agent/agent.py`). Il grafo v1 resta intatto: i passi in comune (preparazione, risposta veloce, router, accettazione) sono in una funzione usata da entrambi, e il diagramma della v1 è identico a quello salvato nei run. Rilanciata dalla cache, la v1 dà esiti identici byte per byte con 0 richieste.
+- **Stato**: il campo `messages` raccoglie la conversazione. Con il riduttore `add_messages` ogni nodo aggiunge messaggi invece di sostituirli. La conversazione salvata è anche la fonte del monitoraggio: tool chiamati, argomenti, motivo di fine e token di ragionamento di ogni giro.
+- **Nodi**:
+  - `agent`: chiama Gemma con la conversazione e i 5 tool;
+  - `tools`: il `ToolNode` di LangGraph;
+  - `validate`: legge il numero del senso;
+  - `no_evidence`: il prompt diretto acceso.
+- **Archi**: dopo `agent` c'è `tools_condition` di LangGraph. Se l'ultima risposta chiama tool si va a `tools`; altrimenti si va a `validate`, che riconosce il giro tagliato (`finish_reason` = `MAX_TOKENS`).
+- **Uso dei tool**, con tre versioni del modello legate ai tool (`bind_tools`):
+  - al primo giro `tool_choice="any"`, cioè almeno un tool;
+  - poi libero;
+  - quando le chiamate fatte sono 4, `tool_choice="none"`: il modello deve rispondere.
+
+  Il limite è controllato prima di ogni giro. Se in un solo giro il modello chiede più tool insieme, il `ToolNode` li esegue tutti, quindi il totale può superare 4. Il monitoraggio lo mostra.
+- **Tool legati all'istanza con `InjectedState`**: i tool sono definiti una volta sola e ricevono l'istanza dallo stato del grafo. Il modello non vede questo argomento: lo schema inviato contiene solo `sense`, ed è verificato. Scartata l'alternativa di costruire tool e `ToolNode` per ogni istanza. Il `ToolNode` esegue le chiamate di un giro in parallelo, quindi i tool prendono il lucchetto di WordNet (NLTK non regge più thread insieme).
+- **Errori dell'API**: dopo i tentativi di LangChain, un errore del server, un timeout o la quota esaurita portano l'istanza a `no_evidence` con stato `error`. Un errore di richiesta sbagliata (400, autenticazione, modello inesistente) ferma il run, come in `llm.py`: è un bug, non sfortuna.
+- **Errori dei tool** (argomento non valido, tool inesistente): il `ToolNode` li restituisce al modello come messaggio, e il modello può correggersi.
+
+**Prima prova** (prime 60 istanze del dev, 23 nel ciclo, ragionamento acceso, 2026-10-30). Il ciclo funziona: il modello sceglie i tool da solo, di solito 3-5 per istanza. L'ordine tipico è `lesk_overlap` → `lesk_emb_scores` → `semcor_examples` sui sensi in dubbio. `sense_frequency` non è mai stato chiamato. Sono emersi tre problemi:
+1. **Quota dei token**: 18 istanze su 23 sono finite in errore 429. La quota superata non era quella delle richieste ma quella dei **token in ingresso al minuto**: 16.000 nel piano gratuito, come dice il messaggio d'errore. Nel ciclo ogni giro rimanda tutta la conversazione: mediana 1.317 token per richiesta, fino a 5.353.
+2. **Il limite di 4 chiamate non teneva**: alcune istanze ne hanno fatte 5-6, una per giro. LangChain invia correttamente `mode NONE` (verificato sulla richiesta), ma il modello lo ignora: `ANY` obbliga a chiamare un tool, `NONE` non lo impedisce.
+3. **Bug di langchain-google-genai 4.4.2** (`_function_utils.py`, righe 418-421): quando prepara una richiesta, la libreria riscrive sul posto lo schema dei tool senza argomenti, da `{"properties": {}, "type": "object"}` a `{}`. Lo schema fa parte della chiave della cache, quindi dopo la prima richiesta di un processo tutte le chiavi cambiavano. Rigiocando la prova in un processo nuovo, solo 2 giri su ~69 venivano ritrovati in cache. La regola "stesso input → nessuna nuova chiamata" era violata.
+
+**Correzioni** (scelte di Antonio: A e 1):
+- **A. Limitatore anche sui token** (`TokenLimiter` in `llm.py`, condiviso fra prompt diretti e ciclo): prima di ogni richiesta non in cache si stimano i token in ingresso, e si aspetta finché la somma degli ultimi 60 secondi resta sotto 15.000. La stima è stata tarata sui dati veri:
+  - **3,5 caratteri per token**: sui 429 prompt diretti del dev il rapporto va da 3,55 a 5,0, quindi la stima non sottostima mai;
+  - **più 3 × i token di ragionamento dei giri precedenti**: quel ragionamento torna al modello con le *thought signature* e viene conteggiato in ingresso. Misurato: circa 2,3 token per token di ragionamento. Sui 52 giri rigiocati, la stima va da 1,15 a 1,42 volte il valore reale.
+
+  Scartata l'opzione B, cioè un ritmo fisso di una richiesta ogni 12 secondi: stessa sicurezza, ma circa il doppio del tempo.
+- **Errore 429 → attesa e nuovo tentativo**: dopo un 429 il ciclo aspetta 60 s e ripete lo stesso giro, fino a 5 volte, come già fa `llm.py`. Prima andava al ripiego, e così il risultato dipendeva dal carico dell'API in quel minuto.
+- **1. Ultimo giro senza tool**: dopo 4 chiamate il modello riceve il messaggio "You have used all your tool calls. Answer now with the number of the sense only." e nessun tool dichiarato. Verificato con una richiesta: l'API accetta la conversazione con le chiamate passate e il modello risponde con un numero. In più, nel grafo, dopo l'ultimo giro si va sempre a `validate`: se il modello chiedesse ancora un tool, la risposta sarebbe "non valida" e si andrebbe al ripiego, senza proseguire il ciclo. Scartate `NONE` più messaggio (il modello ignora `NONE`) e lo stop nel grafo (si perderebbe il lavoro del ciclo).
+- **Bug della libreria**: `FreeTierChat` (`chat.py`) lega gli schemi già nella forma finale, così la riscrittura non cambia nulla. La richiesta inviata è la stessa, e un test verifica che la chiave non cambi dopo la preparazione di una richiesta. Le 69 risposte della prima prova non vengono riusate: la chiave ora contiene il nome della nuova classe.
+
+**Seconda prova**, con le correzioni (stesse 60 istanze, 17 minuti, 107 richieste): 0 errori. Delle 23 istanze nel ciclo, 22 hanno dato una risposta e 1 è stata tagliata (ripiego). Rigiocata in un nuovo processo: 0 richieste, esiti identici. Monitoraggio:
+- **chiamate**: 19 istanze su 23 usano tutte e 4 le chiamate; il limite viene quasi sempre raggiunto. Il primo tool è sempre `lesk_overlap`, poi `lesk_emb_scores`, poi `semcor_examples` sui due sensi in dubbio (37 chiamate in tutto). `related_senses` è stato chiamato 2 volte, `sense_frequency` 1;
+- **dipendenza dalla frequenza**: nessun segno. La risposta coincide con l'MFS in 4 casi su 22, e l'MFS è giusto in 4; il "senso 1" esce 5 volte, contro 4 nel gold;
+- **giuste sulle 23 del ciclo**: v2 17, v1 con ragionamento acceso 18, risposta veloce 17, MFS 4, Lesk+emb 9. Sulle 60: v2 49, v1 50. Il campione è troppo piccolo per confrontare l'accuratezza; il dato chiaro è che la v2 non si blocca più: 1 taglio su 23, mentre la v1 sulle stesse istanze ne aveva 8.
+
+**Run completo sul dev** (SemEval-2007, 455 istanze, ragionamento acceso, 2026-10-31; `results/2026-10-31_015244_agent-v2-react-high_semeval2007`). Durata 165 minuti, 969 richieste del ciclo, 0 errori. Scorer ufficiale: **P 83,0, R 82,9, F1 82,9**. Per confronto: v1 con ragionamento acceso 81,6, prompt diretto acceso 81,2. Resta 1 istanza senza risposta (`d001.s038.t001`, senza risposta anche nella v1).
+- **Percorsi**: 200 accettate, 26 monosemiche, 229 nel ciclo. Delle 229: 213 risposte del ciclo, 15 tagli e 1 risposta non valida. Le 16 senza risposta vanno al ripiego: 7 al prompt diretto acceso, 8 alla risposta veloce, 1 senza risposta.
+- **Confronto istanza per istanza** (test di McNemar esatto su tutte le 455):
+  - v2 contro v1: la v2 ne indovina 17 che la v1 sbaglia, la v1 11 che la v2 sbaglia; p = 0,34, **differenza non significativa**;
+  - v2 contro il prompt diretto acceso: 39 contro 14, p = 0,0008;
+  - v2 contro la risposta veloce: 38 contro 11, p = 0,0001.
+- **Da dove viene il guadagno sulla v1**: dalle istanze in cui la v1 si bloccava. Sulle 229 del ciclo la v1 aveva approfondito 173 istanze e ne aveva tagliate 55. Sulle 173 approfondite: v1 141 giuste, v2 139, quindi pari. Sulle 55 tagliate: v1 26 (la risposta veloce), v2 34. Il ciclo non ragiona meglio del prompt acceso della v1; si blocca molto meno (15 tagli contro 55), perché il ragionamento è spezzato su più giri.
+- **Monitoraggio dei tool**:
+  - chiamate per istanza: 4 in 191 istanze su 229, 3 in 16, 2 in 13, 1 in 9. Il limite viene quasi sempre raggiunto;
+  - il primo tool è sempre `lesk_overlap` (229 su 229), quasi sempre seguito da `lesk_emb_scores` (215);
+  - poi `semcor_examples` sui sensi in dubbio (377 chiamate); `related_senses` 22 chiamate, `sense_frequency` 4;
+  - l'ordine è quasi fisso: il modello segue l'elenco del prompt più che scegliere.
+- **Dipendenza dalla frequenza**: nessun segno. La risposta coincide con l'MFS 40 volte su 213, e l'MFS è giusto 39 volte. Il senso 1 esce 48 volte, contro 46 nel gold.
+- **Il ciclo cambia la risposta veloce?** Su 213 risposte la cambia 54 volte: 37 cambi giusti, 17 sbagliati. La conferma 159 volte: 128 giuste, 31 sbagliate.
+- **Ragionamento**: in media 2.050 token per istanza nel ciclo, al massimo 7.030 (469.404 in tutto).
+
+## D-021 — Fase 4: quali sistemi su tutti i dataset (2026-10-31)
+
+**Decisione** (di Antonio): opzione C. Sui quattro dataset di test (senseval2, senseval3, semeval2013, semeval2015) e su ALL girano:
+- il prompt diretto spento: serve comunque, perché sono le risposte veloci dell'agente;
+- il prompt diretto acceso;
+- la v1 accesa;
+- la v2 accesa.
+
+Le baseline classiche sono già calcolate su ALL.
+
+**Ordine**:
+1. prova di 20 istanze su senseval2;
+2. prompt diretto spento sui quattro dataset, che dà il numero esatto di istanze nel ciclo e quindi una stima precisa dei tempi;
+3. prompt diretto acceso, poi v1, poi v2, un dataset alla volta;
+4. ALL. Il prompt non contiene l'id dell'istanza, quindi ALL deve venire tutto dalla cache, con 0 richieste.
+
+**Alternative scartate**:
+- A, solo la v2: manca il confronto con l'LLM che ragiona da solo;
+- B, v2 più prompt diretto acceso: manca il confronto v1 contro v2.
+
+Sul dev la differenza fra v1 e v2 non era significativa (McNemar p = 0,34, 455 istanze); su migliaia di istanze il test ha molta più potenza. La C costa circa il 20-25% di tempo in più.
+
+**Rischio**: il limite di 14.400 richieste al giorno. Se lo si raggiunge, le istanze colpite vanno in errore e prendono il ripiego. Dopo ogni run si controllano gli errori; rilanciare costa solo le richieste mancanti.
+
+**Prompt diretto spento sui quattro dataset** (2026-10-31, circa 3,5 ore, 6.187 richieste). F1 dello scorer ufficiale: senseval2 81,5, senseval3 81,2, semeval2013 83,7, semeval2015 86,4. Due istanze, una su semeval2013 e una su semeval2015, erano fallite dopo tutti i tentativi: rilanciate (1 richiesta ciascuna). I run validi sono `2026-10-31_132701` (semeval2013) e `2026-10-31_132706` (semeval2015); i due precedenti restano in `results/` solo come traccia.
+
+**Istanze che andranno nel ciclo**, contate senza richieste (`gather_evidence` più le risposte veloci in cache; sul dev il conteggio coincide con il run: 200 accettate, 229 nel ciclo):
+
+| Dataset | Istanze | Monosemiche | Accettate | Nel ciclo |
+|---|---|---|---|---|
+| senseval2 | 2.282 | 442 | 926 | 914 (40,1%) |
+| senseval3 | 1.850 | 311 | 769 | 770 (41,6%) |
+| semeval2013 | 1.644 | 348 | 651 | 645 (39,2%) |
+| semeval2015 | 1.022 | 189 | 407 | 426 (41,7%) |
+| **totale** | 6.798 | 1.290 | 2.753 | **2.755** |
+
+I prompt delle istanze nel ciclo sono più corti di quelli del dev: in media 1.170-1.470 caratteri, contro 1.739.
+
+**Prompt diretto acceso sui quattro dataset** (2026-10-31, circa 7,3 ore, 6.142 richieste più 8 per rilanciare le istanze fallite). Scorer ufficiale:
+
+| Dataset | P | R | F1 | Tagli (`MAX_TOKENS`) | F1 col prompt spento |
+|---|---|---|---|---|---|
+| senseval2 | 86,7 | 80,1 | 83,3 | 172 su 1.840 (9,3%) | 81,5 |
+| senseval3 | 85,8 | 79,8 | 82,7 | 129 su 1.539 (8,4%) | 81,2 |
+| semeval2013 | 87,4 | 81,9 | 84,6 | 102 su 1.296 (7,9%) | 83,7 |
+| semeval2015 | 91,2 | 85,1 | 88,1 | 68 su 833 (8,2%) | 86,4 |
+
+Come sul dev, il ragionamento alza la precisione di circa 5 punti, ma i tagli tengono bassa la recall. I run validi per senseval2 e senseval3 sono quelli del rilancio (`2026-10-31_210144` e `2026-10-31_210309`).
+
+**v1 accesa sui quattro dataset** (2026-11-01, circa 6 ore, 3.555 richieste più 4 per rilanciare dalla cache le chiamate fallite). Scorer ufficiale:
+
+| Dataset | P | R | F1 v1 | Approfondite | Ripiego (veloce) | Senza risposta | F1 prompt acceso |
+|---|---|---|---|---|---|---|---|
+| senseval2 | 83,8 | 83,7 | 83,8 | 752 | 158 | 4 | 83,3 |
+| senseval3 | 83,1 | 83,0 | 83,1 | 602 | 166 | 2 | 82,7 |
+| semeval2013 | 84,5 | 84,4 | 84,5 | 540 | 103 | 2 | 84,6 |
+| semeval2015 | 88,7 | 88,6 | 88,7 | 344 | 81 | 1 | 88,1 |
+
+Fra il 16% e il 22% delle istanze in disaccordo va al ripiego, perché l'approfondimento si blocca (sul dev era il 24%). Rispetto al prompt diretto acceso la v1 guadagna fra -0,1 e +0,6 punti. I run validi per senseval2, senseval3 e semeval2013 sono quelli del rilancio (`2026-11-01_180056`, `_180239`, `_180308`).
+
+**v2 accesa sui quattro dataset** (dal 2026-11-02 al 2026-11-03). Il run è durato circa 30 ore effettive, con alcune sospensioni del computer; dalla notte del 3 la sospensione è bloccata con `systemd-inhibit` durante i run. Le richieste del ciclo sono state circa 13.000.
+- **Errori**: 306, quasi tutti su semeval2013 e semeval2015:
+  - 223 `Temporary failure in name resolution`: il Wi-Fi perdeva la connessione;
+  - 76 `500 INTERNAL` del server Google;
+  - qualche timeout e qualche disconnessione.
+
+  Nessun 429: la quota giornaliera non c'entra. All'inizio avevo detto il contrario, sbagliando.
+- **Rilancio**: due rilanci dalla cache (circa 1.260 richieste) hanno rifatto il ciclo delle istanze in errore; alla fine gli errori sono 0. I run validi sono:
+  - senseval2 `2026-11-03_230710`;
+  - senseval3 `2026-11-03_230948`;
+  - semeval2013 `2026-11-03_231143`;
+  - semeval2015 `2026-11-03_230532`.
+
+**ALL**: i quattro sistemi LLM sono stati rigiocati dalla cache con 0 richieste, come previsto: il prompt non contiene l'id dell'istanza.
+
+**Tabella finale (F1 dello scorer ufficiale)**:
+
+| Sistema | SE2 | SE3 | SE07 (dev) | SE13 | SE15 | ALL |
+|---|---|---|---|---|---|---|
+| MFS SemCor | | | | | | 64,8 |
+| Lesk esteso + emb | | | | | | 67,8 |
+| Naive Bayes | | | | | | 65,7 |
+| Prompt diretto spento | 81,5 | 81,2 | 77,0 | 83,7 | 86,4 | 82,3 |
+| Prompt diretto acceso | 83,3 | 82,7 | 81,2 | 84,6 | 88,1 | 84,0 (P 87,2, R 81,0) |
+| v1 accesa | 83,8 | 83,1 | 81,6 | 84,5 | 88,7 | 84,3 |
+| **v2 accesa** | **84,6** | 83,0 | **82,9** | **84,7** | **88,9** | **84,7** |
+
+**Test di McNemar esatto su ALL** (7.253 istanze; un'istanza senza risposta conta come sbagliata):
+
+| Confronto | Giuste solo per la prima | Giuste solo per la seconda | p |
+|---|---|---|---|
+| v2 contro v1 | 155 | 123 | 0,063 |
+| v2 contro prompt acceso | 396 | 128 | < 0,0001 |
+| v2 contro prompt spento | 355 | 171 | < 0,0001 |
+| v1 contro prompt acceso | 379 | 143 | < 0,0001 |
+
+- **v2 contro v1**: non significativo a 0,05 su ALL, né su nessun singolo dataset. Su senseval2 p = 0,053; su senseval3 è pari (38 contro 38).
+- **Entrambi gli agenti** battono nettamente i due prompt diretti. Il guadagno sul prompt acceso viene soprattutto dalle sue 470 risposte tagliate, che gli agenti recuperano.
+
+**Monitoraggio della v2 su ALL** (2.984 istanze nel ciclo):
+- **esiti**: 2.830 risposte, 145 tagli, 9 risposte non valide. Nella v1 i ripieghi erano 563, più 10 istanze senza risposta;
+- **tool**:
+  - 4 chiamate in 2.343 istanze;
+  - il primo tool è `lesk_overlap` in 2.981 casi;
+  - `semcor_examples` è stato chiamato 4.551 volte, `related_senses` 399, `sense_frequency` 43;
+- **frequenza**: la risposta coincide con l'MFS 530 volte su 2.830, mentre l'MFS è giusto 639 volte. Il senso 1 esce 648 volte, contro 765 nel gold. Il modello sceglie i sensi frequenti un po' meno di quanto dovrebbe: nessuna dipendenza dalla frequenza;
+- **esattezza**: delle risposte del ciclo, 2.120 su 2.830 sono giuste (74,9%).

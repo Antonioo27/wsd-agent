@@ -1,6 +1,6 @@
-"""Hybrid WSD agent built with LangGraph, version 1 (docs/DECISIONS.md, D-018, D-019).
+"""Hybrid WSD agent built with LangGraph (docs/DECISIONS.md, D-018, D-019, D-020).
 
-One run of the graph disambiguates one instance:
+One run of the graph disambiguates one instance. Version 1 (build_graph):
 
     START -> prepare --(one candidate or none)--> END
                 |
@@ -17,16 +17,42 @@ One run of the graph disambiguates one instance:
              validate  (a valid deepened answer, else the fast answer) -> END
 
 The tools run locally in `prepare`; only fast_answer and deepen call the LLM.
-The state keeps the route each instance took, for the analysis of a run.
+
+Version 2 (build_react_graph) keeps prepare, fast_answer, the router and
+accept, and replaces deepen with a ReAct loop where the LLM picks the tools:
+
+    router --(disagreement)--> agent <--> tools  (ToolNode: runs the calls of a
+                                 |                turn; once 4 calls are made, the
+                                 |                last turn has no tools and a
+                                 |                message asking for the answer)
+                                 v (no tool call)
+                              validate --(a sense number)--> END
+                                 |
+                                 v (cut by max tokens, invalid answer, API error)
+                            no_evidence  (direct prompt, thinking on; if that
+                                 |        fails too, the fast answer) -> END
+
+The state keeps the route each instance took, and in version 2 the whole
+conversation (messages), for the analysis of a run.
 """
 
 import threading
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Annotated, TypedDict
 
+from langchain_core.exceptions import (
+    ModelAuthenticationError,
+    ModelInvalidRequestError,
+    ModelNotFoundError,
+    ModelPermissionDeniedError,
+)
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AnyMessage, HumanMessage, ToolMessage
 from langgraph.graph import END, START, StateGraph
+from langgraph.graph.message import add_messages
+from langgraph.prebuilt import ToolNode, tools_condition
 
 from wsd_agent.corpus import Instance
 from wsd_agent.direct_prompt import build_prompt, parse_answer
@@ -40,6 +66,7 @@ from wsd_agent.tools import (
     format_emb_scores,
     format_frequency,
     format_overlap,
+    langchain_tools,
 )
 from wsd_agent.wordnet import Candidate
 
@@ -123,12 +150,13 @@ class WSDState(TypedDict, total=False):
     route: str
 
 
-def build_graph(tools: WSDTools, fast_llm: LLM, deep_llm: LLM):
-    """The compiled LangGraph graph; fast_llm must have thinking off (D-018)."""
-    # NLTK's WordNet reader loads its files lazily and is not thread-safe, so
-    # only one run at a time computes candidates and evidence (milliseconds);
-    # the LLM calls of different runs still overlap.
-    tools_lock = threading.Lock()
+def _first_steps(
+    state_schema: type, tools: WSDTools, fast_llm: LLM, tools_lock: threading.Lock, deepen: str
+) -> StateGraph:
+    """The steps v1 and v2 share: prepare, fast_answer, the router and accept.
+
+    The router sends disagreements to the node named deepen, which the caller adds.
+    """
 
     def prepare(state: WSDState) -> WSDState:
         instance = state["instance"]
@@ -147,6 +175,34 @@ def build_graph(tools: WSDTools, fast_llm: LLM, deep_llm: LLM):
     def accept(state: WSDState) -> WSDState:
         return {"final_answer": state["fast_answer"], "route": "accepted"}
 
+    def after_prepare(state: WSDState) -> str:
+        return "fast_answer" if len(state["senses"]) > 1 else END
+
+    def router(state: WSDState) -> str:
+        evidence = state["evidence"]
+        agree = (
+            state["fast_answer"] is not None
+            and state["fast_answer"] == evidence.mfs_vote == evidence.lesk_emb_vote
+        )
+        return "accept" if agree else deepen
+
+    graph = StateGraph(state_schema)
+    for name, node in [("prepare", prepare), ("fast_answer", fast_answer), ("accept", accept)]:
+        graph.add_node(name, node)
+    graph.add_edge(START, "prepare")
+    graph.add_conditional_edges("prepare", after_prepare, ["fast_answer", END])
+    graph.add_conditional_edges("fast_answer", router, ["accept", deepen])
+    graph.add_edge("accept", END)
+    return graph
+
+
+def build_graph(tools: WSDTools, fast_llm: LLM, deep_llm: LLM):
+    """The compiled LangGraph graph; fast_llm must have thinking off (D-018)."""
+    # NLTK's WordNet reader loads its files lazily and is not thread-safe, so
+    # only one run at a time computes candidates and evidence (milliseconds);
+    # the LLM calls of different runs still overlap.
+    tools_lock = threading.Lock()
+
     def deepen(state: WSDState) -> WSDState:
         prompt = build_deepen_prompt(state["instance"], state["senses"], state["evidence"])
         reply = deep_llm.generate(prompt)
@@ -159,27 +215,130 @@ def build_graph(tools: WSDTools, fast_llm: LLM, deep_llm: LLM):
             return {"final_answer": state["fast_answer"], "route": "fallback"}
         return {"final_answer": None, "route": "no-answer"}
 
-    def after_prepare(state: WSDState) -> str:
-        return "fast_answer" if len(state["senses"]) > 1 else END
-
-    def router(state: WSDState) -> str:
-        evidence = state["evidence"]
-        agree = (
-            state["fast_answer"] is not None
-            and state["fast_answer"] == evidence.mfs_vote == evidence.lesk_emb_vote
-        )
-        return "accept" if agree else "deepen"
-
-    graph = StateGraph(WSDState)
-    for name, node in [("prepare", prepare), ("fast_answer", fast_answer), ("accept", accept),
-                       ("deepen", deepen), ("validate", validate)]:
-        graph.add_node(name, node)
-    graph.add_edge(START, "prepare")
-    graph.add_conditional_edges("prepare", after_prepare, ["fast_answer", END])
-    graph.add_conditional_edges("fast_answer", router, ["accept", "deepen"])
-    graph.add_edge("accept", END)
+    graph = _first_steps(WSDState, tools, fast_llm, tools_lock, deepen="deepen")
+    graph.add_node("deepen", deepen)
+    graph.add_node("validate", validate)
     graph.add_edge("deepen", "validate")
     graph.add_edge("validate", END)
+    return graph.compile()
+
+
+MAX_TOOL_CALLS = 4  # per instance (D-020); then the model must answer
+
+AGENT_INSTRUCTIONS = [
+    "You can call tools to gather evidence about the senses of the target word before answering:",
+    ("- sense_frequency: how often each sense is annotated in SemCor. "
+     "Frequent senses are not always the right ones."),
+    "- lesk_overlap: words the sentence shares with each sense's definition and examples.",
+    "- lesk_emb_scores: semantic similarity between the document and each sense's definition.",
+    "- semcor_examples(sense): real sentences where the word has that sense.",
+    "- related_senses(sense): synonyms, more general and more specific concepts of that sense.",
+    "Every tool is imperfect: use them to test your hypotheses, not as votes.",
+    ("When you hesitate between senses, compare them with semcor_examples or related_senses "
+     "before deciding."),
+    (f"You can call at most {MAX_TOOL_CALLS} tools. "
+     "When you are done, answer with the number of the sense only."),
+]
+LAST_TURN = "You have used all your tool calls. Answer now with the number of the sense only."
+
+# Errors of a wrong request: a bug to fix, not bad luck to fall back from.
+_WRONG_REQUEST = (ModelInvalidRequestError, ModelAuthenticationError,
+                  ModelPermissionDeniedError, ModelNotFoundError)
+
+
+def build_agent_prompt(instance: Instance, senses: list[Candidate]) -> str:
+    """The direct prompt, without its last line, followed by the tool instructions."""
+    return "\n".join([*build_prompt(instance, senses).splitlines()[:-1], "", *AGENT_INSTRUCTIONS])
+
+
+def tool_calls_made(messages: list[AnyMessage]) -> int:
+    return sum(isinstance(m, ToolMessage) for m in messages)
+
+
+class ReActState(WSDState, total=False):
+    messages: Annotated[list[AnyMessage], add_messages]  # each node appends to the conversation
+    agent_status: str  # "answered", "cut" (MAX_TOKENS), "invalid" (not a sense number), "error"
+    agent_error: str
+    agent_answer: int | None
+    no_evidence_reply: LLMReply
+    no_evidence_answer: int | None
+
+
+def build_react_graph(tools: WSDTools, fast_llm: LLM, deep_llm: LLM, chat: BaseChatModel):
+    """Version 2: the deepening is a ReAct loop of chat and the tools (D-020).
+
+    chat is the LangChain model of the loop (thinking on); deep_llm, with the
+    same settings, answers the direct prompt without evidence when the loop
+    gives no valid answer; if that fails too, the fast answer is kept.
+    """
+    tools_lock = threading.Lock()  # see build_graph
+    lc_tools = langchain_tools(tools, tools_lock)
+    first_turn = chat.bind_tools(lc_tools, tool_choice="any")  # at least one tool (D-020)
+    next_turns = chat.bind_tools(lc_tools)  # the model decides: a tool or the answer
+
+    def agent(state: ReActState) -> ReActState:
+        conversation = state.get("messages", [])
+        if not conversation:
+            new = [HumanMessage(build_agent_prompt(state["instance"], state["senses"]))]
+            model = first_turn
+        elif tool_calls_made(conversation) >= MAX_TOOL_CALLS:
+            # No tools at all: Gemma ignores tool_choice="none" (D-020).
+            new = [HumanMessage(LAST_TURN)]
+            model = chat
+        else:
+            new = []
+            model = next_turns
+        try:
+            reply = model.invoke([*conversation, *new])
+        except _WRONG_REQUEST:
+            raise
+        except Exception as e:  # noqa: BLE001 - server errors after the retries, timeouts
+            return {"messages": new, "agent_status": "error",
+                    "agent_error": f"{type(e).__name__}: {e}"}
+        return {"messages": [*new, reply]}
+
+    def after_agent(state: ReActState) -> str:
+        if tool_calls_made(state["messages"]) >= MAX_TOOL_CALLS:
+            return "validate"  # the last turn: no more tools, whatever the reply
+        # tools_condition: "tools" if the last reply calls tools, else END.
+        return "validate" if tools_condition(state) == END else "tools"
+
+    def validate(state: ReActState) -> ReActState:
+        last = state["messages"][-1]
+        if state.get("agent_status") == "error":
+            status, answer = "error", None
+        elif last.response_metadata.get("finish_reason") == "MAX_TOKENS":
+            status, answer = "cut", None
+        else:
+            answer = parse_answer(last.text, len(state["senses"]))
+            status = "answered" if answer is not None else "invalid"
+        if answer is None:
+            return {"agent_status": status, "agent_answer": None}
+        return {"agent_status": status, "agent_answer": answer,
+                "final_answer": answer, "route": "agent"}
+
+    def no_evidence(state: ReActState) -> ReActState:
+        reply = deep_llm.generate(build_prompt(state["instance"], state["senses"]))
+        answer = parse_answer(reply.text, len(state["senses"]))
+        update = {"no_evidence_reply": reply, "no_evidence_answer": answer}
+        if answer is not None:
+            return {**update, "final_answer": answer, "route": "no-evidence"}
+        if state["fast_answer"] is not None:
+            return {**update, "final_answer": state["fast_answer"], "route": "fallback"}
+        return {**update, "final_answer": None, "route": "no-answer"}
+
+    def after_validate(state: ReActState) -> str:
+        return END if state["agent_answer"] is not None else "no_evidence"
+
+    graph = _first_steps(ReActState, tools, fast_llm, tools_lock, deepen="agent")
+    graph.add_node("agent", agent)
+    graph.add_node("tools", ToolNode(lc_tools))
+    graph.add_node("validate", validate)
+    graph.add_node("no_evidence", no_evidence)
+    graph.add_conditional_edges("agent", after_agent, ["tools", "validate"])
+    graph.add_edge("tools", "agent")
+    graph.add_conditional_edges("validate", after_validate, [END, "no_evidence"])
+    graph.add_edge("no_evidence", END)
     return graph.compile()
 
 
@@ -218,3 +377,10 @@ class HybridAgent:
             if s["final_answer"] is not None
         }
         return predictions, states
+
+
+class ReActAgent(HybridAgent):
+    """Version 2 of the agent: the same runs and predictions, with build_react_graph."""
+
+    def __init__(self, tools: WSDTools, fast_llm: LLM, deep_llm: LLM, chat: BaseChatModel):
+        self.graph = build_react_graph(tools, fast_llm, deep_llm, chat)

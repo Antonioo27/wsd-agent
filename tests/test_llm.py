@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 from google.genai import errors, types
 
-from wsd_agent.llm import LLM, LLMConfig, RateLimiter
+from wsd_agent.llm import LLM, LLMConfig, RateLimiter, TokenLimiter, estimate_tokens
 
 
 def response(text, finish=types.FinishReason.STOP, thoughts=None):
@@ -144,11 +144,69 @@ def test_rate_limiter_spaces_requests():
     assert sleeps == [1.5]
 
 
+def fake_time():
+    """A clock and a sleep that advances it, recording the sleeps."""
+    now, sleeps = [100.0], []
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        now[0] += seconds
+
+    return (lambda: now[0]), sleep, now, sleeps
+
+
+def test_token_limiter_keeps_a_minute_under_the_limit():
+    clock, sleep, now, sleeps = fake_time()
+    limiter = TokenLimiter(1000, clock=clock, sleep=sleep)
+    limiter.wait(600)
+    now[0] += 10
+    limiter.wait(400)  # 1000 in the last minute: allowed
+    assert sleeps == []
+    now[0] += 5
+    limiter.wait(300)  # the first 600 must leave the window: 45 s later
+    assert sleeps == [45.0]
+    # 400 (sent at 110) + 300 (sent at 160) + 800 > 1000: both must leave.
+    limiter.wait(800)
+    assert sleeps == [45.0, 10.0, 50.0]
+
+
+def test_a_request_larger_than_the_limit_waits_for_an_empty_window():
+    clock, sleep, _, sleeps = fake_time()
+    limiter = TokenLimiter(1000, clock=clock, sleep=sleep)
+    limiter.wait(100)
+    limiter.wait(5000)
+    assert sleeps == [60.0]
+
+
+def test_estimate_tokens_rounds_up():
+    assert estimate_tokens("") == 0
+    assert estimate_tokens("a" * 7) == 2  # 3.5 characters per token
+    assert estimate_tokens("a" * 8) == 3
+
+
+class RecordingTokenLimiter(TokenLimiter):
+    def __init__(self):
+        super().__init__(0)
+        self.tokens = []
+
+    def wait(self, tokens):
+        self.tokens.append(tokens)
+
+
+def test_requests_wait_on_the_token_limiter(tmp_path):
+    llm = make_llm(tmp_path, FakeClient(response("2")))
+    llm._token_limiter = RecordingTokenLimiter()
+    llm.generate("p" * 70)
+    llm.generate("p" * 70)  # from the cache: no wait
+    assert llm.token_limiter.tokens == [20]
+
+
 def test_with_config_shares_cache_and_limiter(tmp_path):
     client = FakeClient(response("2"), response("5"))
     fast = make_llm(tmp_path, client)
     deep = fast.with_config(LLMConfig(thinking_level="HIGH"))
     assert deep._limiter is fast._limiter
+    assert deep.token_limiter is fast.token_limiter
     assert (fast.generate("p").text, deep.generate("p").text) == ("2", "5")
     assert fast.generate("p").cached and deep.generate("p").cached
     assert fast.config.thinking_level == "MINIMAL"

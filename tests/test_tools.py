@@ -92,14 +92,16 @@ def test_related_senses_are_sorted(tools, dev):
 
 @needs_data
 def test_langchain_tools(tools, reported):
-    by_name = {t.name: t for t in langchain_tools(tools, reported)}
+    by_name = {t.name: t for t in langchain_tools(tools)}
     assert list(by_name) == ["sense_frequency", "lesk_overlap", "lesk_emb_scores",
                              "semcor_examples", "related_senses"]
-    assert by_name["sense_frequency"].args == {}
-    assert by_name["semcor_examples"].args["sense"]["type"] == "integer"
-    assert by_name["lesk_overlap"].invoke({}).splitlines()[2] == "2: research"
+    # The instance comes from the graph state: the LLM sees only the sense.
+    schema = lambda name: by_name[name].tool_call_schema.model_json_schema()["properties"]  # noqa: E731
+    assert schema("sense_frequency") == {}
+    assert list(schema("semcor_examples")) == ["sense"]
+    assert by_name["lesk_overlap"].invoke({"instance": reported}).splitlines()[2] == "2: research"
     # A sense that does not exist is reported to the LLM, not raised.
-    assert by_name["related_senses"].invoke({"sense": 9}) == (
+    assert by_name["related_senses"].invoke({"sense": 9, "instance": reported}) == (
         "sense 9 does not exist: the senses are 1-6"
     )
 

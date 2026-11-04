@@ -1,7 +1,7 @@
 # Roadmap
 
 Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'ha verificato.
-**Step corrente**: Fase 3, iterazione sul dev set: scelta delle migliorie per la versione 2 dell'agente (tagli a 4096 token, tendenza a seguire i tool quando sono d'accordo; D-019).
+**Step corrente**: Fase 4, run completi su tutti i dataset (D-021, opzione C: prompt diretto spento e acceso, v1 e v2 accese). Fatto: prova di 20 istanze su senseval2; prompt diretto spento sui quattro dataset di test (F1 81,5 / 81,2 / 83,7 / 86,4); conteggio delle istanze nel ciclo (2.755 su 6.798); prompt diretto acceso sui quattro dataset (F1 83,3 / 82,7 / 84,6 / 88,1). v1 accesa sui quattro dataset (F1 83,8 / 83,1 / 84,5 / 88,7); v2 accesa sui quattro dataset (84,6 / 83,0 / 84,7 / 88,9), errori di rete rilanciati fino a 0; ALL dalla cache con 0 richieste (F1 ALL: v2 84,7, v1 84,3, prompt acceso 84,0, spento 82,3); McNemar su ALL (v2 contro v1 p = 0,063). Prossimo: verifica di Antonio del run completo, poi aggiornare RESULTS.md e scegliere il prossimo step della Fase 4 (ablation, breakdown, error analysis).
 
 ## Fase 0 — Setup e comprensione
 - [x] Rilettura condivisa di `CLAUDE.md` e `docs/`; elenco dubbi aperti

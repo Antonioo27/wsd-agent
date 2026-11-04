@@ -1,11 +1,24 @@
-"""Tests for the hybrid agent's graph, on real dev-set instances, with a stub LLM."""
+"""Tests for the hybrid agent's graphs, on real dev-set instances, with stub LLMs."""
 
 from pathlib import Path
 
 import pytest
+from langchain_core.exceptions import ModelInvalidRequestError
+from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from pydantic import Field
 
-from wsd_agent.agent import HybridAgent, build_deepen_prompt, gather_evidence
+from wsd_agent.agent import (
+    LAST_TURN,
+    MAX_TOOL_CALLS,
+    HybridAgent,
+    ReActAgent,
+    build_agent_prompt,
+    build_deepen_prompt,
+    gather_evidence,
+)
 from wsd_agent.corpus import load_corpus
+from wsd_agent.direct_prompt import build_prompt
 from wsd_agent.gold import load_gold
 from wsd_agent.lesk import load_stopwords
 from wsd_agent.lesk_emb import DEFAULT_VECTORS, TermVectors
@@ -98,3 +111,103 @@ def test_deepen_prompt_of_note(tools, by_id):
     assert any(line.startswith("1. example:") and "synonyms: observe, mention, remark" in line
                for line in lines)
     assert lines[-1].endswith("Answer with the number of the sense only.")
+
+
+# Version 2: the ReAct loop.
+
+class ScriptedChat(FakeMessagesListChatModel):
+    """Replies with the given messages in order; records the tool_choice of each turn."""
+
+    tool_choices: list = Field(default_factory=list)
+    error: Exception | None = None
+
+    def bind_tools(self, tools, tool_choice=None, **kwargs):
+        return self.bind(tool_choice=tool_choice)
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        self.tool_choices.append(kwargs.get("tool_choice", "no tools"))
+        if self.error:
+            raise self.error
+        return super()._generate(messages, stop, run_manager, **kwargs)
+
+
+def call(name, n, **args):
+    return AIMessage("", tool_calls=[{"name": name, "args": args, "id": f"call-{n}"}])
+
+
+def test_react_loop_calls_tools_then_answers(tools, by_id):
+    note = by_id["d000.s006.t000"]  # MFS 1, Lesk+emb 1; a fast answer of 2 disagrees
+    chat = ScriptedChat(responses=[call("sense_frequency", 1), call("semcor_examples", 2, sense=3),
+                                   AIMessage("1")])
+    deep = StubLLM("3")
+    state = ReActAgent(tools, StubLLM("2"), deep, chat).run(note)
+    assert (state["route"], state["agent_status"], state["final_answer"]) == ("agent", "answered", 1)
+    assert chat.tool_choices == ["any", None, None]  # a tool is required at the first turn only
+    results = [m for m in state["messages"] if isinstance(m, ToolMessage)]
+    assert results[0].content.startswith("Annotated occurrences in SemCor (106 in total):")
+    assert results[1].content.startswith("SemCor sentences with sense 3:")
+    assert deep.prompts == []
+
+
+def test_tools_are_switched_off_after_the_last_call(tools, by_id):
+    note = by_id["d000.s006.t000"]
+    calls = [call("related_senses", n, sense=n) for n in range(1, MAX_TOOL_CALLS + 1)]
+    chat = ScriptedChat(responses=[*calls, AIMessage("2")])
+    state = ReActAgent(tools, StubLLM("2"), StubLLM("3"), chat).run(note)
+    # The API ignores tool_choice="none": the last turn has no tools at all.
+    assert chat.tool_choices == ["any", None, None, None, "no tools"]
+    assert state["messages"][-2] == HumanMessage(LAST_TURN, id=state["messages"][-2].id)
+    assert (state["route"], state["final_answer"]) == ("agent", 2)
+
+
+def test_a_tool_call_at_the_last_turn_ends_the_loop(tools, by_id):
+    note = by_id["d000.s006.t000"]
+    calls = [call("related_senses", n, sense=1) for n in range(1, MAX_TOOL_CALLS + 2)]
+    chat = ScriptedChat(responses=calls)
+    state = ReActAgent(tools, StubLLM("2"), StubLLM("3"), chat).run(note)
+    assert len(chat.tool_choices) == MAX_TOOL_CALLS + 1  # the fifth call is not run
+    assert (state["agent_status"], state["route"], state["final_answer"]) == ("invalid", "no-evidence", 3)
+
+
+def test_cut_turn_falls_back_to_the_direct_prompt(tools, by_id):
+    note = by_id["d000.s006.t000"]
+    cut = AIMessage("", response_metadata={"finish_reason": "MAX_TOKENS"})
+    deep = StubLLM("3")
+    state = ReActAgent(tools, StubLLM("2"), deep, ScriptedChat(responses=[call("lesk_overlap", 1), cut])).run(note)
+    assert (state["agent_status"], state["route"], state["final_answer"]) == ("cut", "no-evidence", 3)
+    assert deep.prompts == [build_prompt(note, tools.senses(note))]  # no evidence in it
+
+
+def test_invalid_answers_keep_the_fast_one(tools, by_id):
+    note = by_id["d000.s006.t000"]
+    chat = ScriptedChat(responses=[call("lesk_overlap", 1), AIMessage("Sense 1 or 2")])
+    state = ReActAgent(tools, StubLLM("2"), StubLLM("maybe 3"), chat).run(note)
+    assert (state["agent_status"], state["route"], state["final_answer"]) == ("invalid", "fallback", 2)
+
+
+def test_api_errors_fall_back_but_wrong_requests_raise(tools, by_id):
+    note = by_id["d000.s006.t000"]
+    chat = ScriptedChat(responses=[AIMessage("1")], error=RuntimeError("503 UNAVAILABLE"))
+    state = ReActAgent(tools, StubLLM("2"), StubLLM("3"), chat).run(note)
+    assert (state["agent_status"], state["route"], state["final_answer"]) == ("error", "no-evidence", 3)
+    assert state["agent_error"] == "RuntimeError: 503 UNAVAILABLE"
+    chat = ScriptedChat(responses=[AIMessage("1")], error=ModelInvalidRequestError("400"))
+    with pytest.raises(ModelInvalidRequestError):
+        ReActAgent(tools, StubLLM("2"), StubLLM("3"), chat).run(note)
+
+
+def test_agreement_skips_the_loop(tools, by_id):
+    refer = by_id["d000.s000.t000"]  # fast answer 1 = MFS 1 = Lesk+emb 1
+    chat = ScriptedChat(responses=[AIMessage("3")])
+    state = ReActAgent(tools, StubLLM("1"), StubLLM("3"), chat).run(refer)
+    assert (state["route"], state["final_answer"]) == ("accepted", 1)
+    assert chat.tool_choices == []
+
+
+def test_agent_prompt_of_note(tools, by_id):
+    note = by_id["d000.s006.t000"]
+    lines = build_agent_prompt(note, tools.senses(note)).splitlines()
+    assert lines[1].startswith("Sentence: You did not [note] that the homeless people")
+    assert lines[9].startswith("You can call tools")  # after 4 senses and a blank line
+    assert lines[-1] == ("You can call at most 4 tools. "
+                         "When you are done, answer with the number of the sense only.")

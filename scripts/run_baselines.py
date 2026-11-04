@@ -138,6 +138,7 @@ LLM_SYSTEMS = {
     "llm-direct-high": "Gemma 4 26B, prompt diretto, ragionamento acceso",
     "agent-v1-deep-minimal": "Agente ibrido v1, approfondimento con ragionamento spento",
     "agent-v1-deep-high": "Agente ibrido v1, approfondimento con ragionamento acceso",
+    "agent-v2-react-high": "Agente ibrido v2, approfondimento ReAct con ragionamento acceso",
 }
 
 
@@ -230,7 +231,7 @@ def write_results_md(
         "Non rieseguiti da questo script (richiedono l'API): per ogni sistema e dataset, il run più",
         "recente in `results/`, letto dal suo `config.json`. Si rilanciano con",
         "`uv run --env-file .env python scripts/run_llm_direct.py --thinking MINIMAL|HIGH` e",
-        "`uv run --env-file .env python scripts/run_agent.py --deep-thinking MINIMAL|HIGH`",
+        "`uv run --env-file .env python scripts/run_agent.py --version 1|2 --deep-thinking MINIMAL|HIGH`",
         "(le risposte già ottenute vengono dalla cache `cache/llm.jsonl`).",
         "",
         *_llm_table(llm_runs),

@@ -4,9 +4,10 @@ Two layers:
 - WSDTools: plain methods that return data about the candidate senses of one
   instance, built on the Phase 2 baselines. No LLM and no LangGraph: they are
   tested with pytest and can be called directly by a pipeline;
-- langchain_tools(): thin LangChain @tool wrappers bound to one instance,
-  returning compact text (one line per sense, numbered as in the prompt) for
-  the LLM to read. Short outputs matter: the free API allows 16K tokens/min.
+- langchain_tools(): thin LangChain @tool wrappers returning compact text
+  (one line per sense, numbered as in the prompt) for the LLM to read. Short
+  outputs matter: the free API allows 16K tokens/min. The instance comes from
+  the graph state (InjectedState): the LLM sees only the sense argument.
 
 Tools:
 - sense_frequency: how often SemCor annotates the word with each sense (MFS);
@@ -17,9 +18,12 @@ Tools:
 """
 
 from collections.abc import Iterable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
+from typing import Annotated
 
 from langchain_core.tools import BaseTool, tool
+from langgraph.prebuilt import InjectedState
 from nltk.corpus.reader.wordnet import WordNetCorpusReader
 
 from wsd_agent.baselines import SemCorMFS
@@ -197,45 +201,55 @@ def format_related(related: RelatedSenses) -> str:
     return "\n".join(lines)
 
 
-def langchain_tools(tools: WSDTools, instance: Instance) -> list[BaseTool]:
-    """The tools as LangChain tools, bound to one instance (the target word)."""
+def langchain_tools(tools: WSDTools, lock: AbstractContextManager | None = None) -> list[BaseTool]:
+    """The tools as LangChain tools, for a graph whose state has an "instance".
 
-    @tool(parse_docstring=True)
-    def sense_frequency() -> str:
+    lock guards WordNet: NLTK's reader is not thread-safe, and a ToolNode runs
+    the calls of one turn, and the graph runs of different instances, in threads.
+    """
+    lock = lock or nullcontext()
+
+    @tool
+    def sense_frequency(instance: Annotated[Instance, InjectedState("instance")]) -> str:
         """How many times each sense of the target word is annotated in SemCor, a sense-annotated corpus."""
-        return format_frequency(tools.sense_frequency(instance))
+        with lock:
+            return format_frequency(tools.sense_frequency(instance))
 
-    @tool(parse_docstring=True)
-    def lesk_overlap() -> str:
+    @tool
+    def lesk_overlap(instance: Annotated[Instance, InjectedState("instance")]) -> str:
         """Words that the sentence shares with the definition and examples of each sense (Lesk algorithm)."""
-        return format_overlap(tools.lesk_overlap(instance))
+        with lock:
+            return format_overlap(tools.lesk_overlap(instance))
 
-    @tool(parse_docstring=True)
-    def lesk_emb_scores() -> str:
+    @tool
+    def lesk_emb_scores(instance: Annotated[Instance, InjectedState("instance")]) -> str:
         """Semantic similarity between the document and each sense's gloss, combined with sense frequency."""
-        return format_emb_scores(tools.lesk_emb_scores(instance))
+        with lock:
+            return format_emb_scores(tools.lesk_emb_scores(instance))
 
     @tool(parse_docstring=True)
-    def semcor_examples(sense: int) -> str:
+    def semcor_examples(sense: int, instance: Annotated[Instance, InjectedState("instance")]) -> str:
         """Example sentences from SemCor where the target word has the given sense.
 
         Args:
             sense: the sense number, as in the list of senses.
         """
         try:
-            return format_examples(sense, tools.semcor_examples(instance, sense))
+            with lock:
+                return format_examples(sense, tools.semcor_examples(instance, sense))
         except ValueError as e:
             return str(e)
 
     @tool(parse_docstring=True)
-    def related_senses(sense: int) -> str:
+    def related_senses(sense: int, instance: Annotated[Instance, InjectedState("instance")]) -> str:
         """Synonyms, more general and more specific concepts of one sense (WordNet).
 
         Args:
             sense: the sense number, as in the list of senses.
         """
         try:
-            return format_related(tools.related_senses(instance, sense))
+            with lock:
+                return format_related(tools.related_senses(instance, sense))
         except ValueError as e:
             return str(e)
 

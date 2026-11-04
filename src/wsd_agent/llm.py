@@ -7,6 +7,9 @@ The free API is slow and often answers 500/503/504, so every call goes through:
   next run;
 - a rate limiter shared by all threads: request starts at least
   min_interval seconds apart (2 s = 30 requests per minute, the free limit);
+- a token limiter shared by all threads: the input tokens sent in the last
+  60 s stay under tokens_per_minute (the free limit is 16,000). The tokens of
+  a request are estimated before sending it (estimate_tokens);
 - retries: on 5xx, timeouts and network errors wait 2, 4, 8, 16 s; on 429
   (quota exceeded) wait 60 s; other 4xx errors (a wrong request) are raised;
 - a thread pool for concurrent requests (generate_many).
@@ -20,8 +23,10 @@ call ends with finish_reason MAX_TOKENS and usually no text.
 import copy
 import hashlib
 import json
+import math
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
@@ -33,6 +38,14 @@ from google.genai import errors, types
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CACHE = REPO_ROOT / "cache/llm.jsonl"
 THINKING_LEVELS = ("MINIMAL", "HIGH")
+# Measured on the dev set: 3.55-5.0 characters per Gemma token for the direct
+# prompts (median 4.2). 3.5 never underestimates them.
+CHARS_PER_TOKEN = 3.5
+
+
+def estimate_tokens(text: str) -> int:
+    """Input tokens of text, rounded up so as to never underestimate them."""
+    return math.ceil(len(text) / CHARS_PER_TOKEN)
 
 
 @dataclass(frozen=True)
@@ -80,6 +93,32 @@ class RateLimiter:
             self._last = self._clock()
 
 
+class TokenLimiter:
+    """Keep the tokens let through in any window of seconds under per_window.
+
+    A request larger than per_window alone waits for an empty window, then goes.
+    """
+
+    def __init__(self, per_window: int, window: float = 60.0, clock=time.monotonic, sleep=time.sleep):
+        self._per_window = per_window
+        self._window = window
+        self._clock = clock
+        self._sleep = sleep
+        self._sent: deque[tuple[float, int]] = deque()  # (time, tokens), oldest first
+        self._lock = threading.Lock()
+
+    def wait(self, tokens: int) -> None:
+        with self._lock:
+            while True:
+                now = self._clock()
+                while self._sent and self._sent[0][0] <= now - self._window:
+                    self._sent.popleft()
+                if not self._sent or sum(t for _, t in self._sent) + tokens <= self._per_window:
+                    break
+                self._sleep(self._sent[0][0] + self._window - now)  # until the oldest leaves
+            self._sent.append((self._clock(), tokens))
+
+
 class LLM:
     def __init__(
         self,
@@ -87,6 +126,7 @@ class LLM:
         cache_path: str | Path = DEFAULT_CACHE,
         client=None,
         min_interval: float = 2.0,
+        tokens_per_minute: int = 15_000,
         max_attempts: int = 5,
         timeout: float = 180.0,
         sleep: Callable[[float], None] = time.sleep,
@@ -98,6 +138,7 @@ class LLM:
             http_options=types.HttpOptions(timeout=int(timeout * 1000))  # ms
         )
         self._limiter = RateLimiter(min_interval, sleep=sleep)
+        self._token_limiter = TokenLimiter(tokens_per_minute, sleep=sleep)
         self._max_attempts = max_attempts
         self._sleep = sleep
         self._file_lock = threading.Lock()
@@ -112,6 +153,16 @@ class LLM:
         other = copy.copy(self)  # shallow: client, cache, limiter and locks are shared
         other.config = config
         return other
+
+    @property
+    def limiter(self) -> RateLimiter:
+        """The rate limiter, to share with other clients (wsd_agent.chat)."""
+        return self._limiter
+
+    @property
+    def token_limiter(self) -> TokenLimiter:
+        """The token limiter, to share with other clients (wsd_agent.chat)."""
+        return self._token_limiter
 
     def cache_key(self, prompt: str) -> str:
         payload = json.dumps({**asdict(self.config), "prompt": prompt}, sort_keys=True)
@@ -154,6 +205,7 @@ class LLM:
             thinking_config=types.ThinkingConfig(thinking_level=self.config.thinking_level),
         )
         for attempt in range(1, self._max_attempts + 1):
+            self._token_limiter.wait(estimate_tokens(prompt))
             self._limiter.wait()
             start = time.monotonic()
             try:
