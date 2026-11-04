@@ -1,7 +1,7 @@
 # Roadmap
 
 Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'ha verificato.
-**Step corrente**: Fase 4, breakdown su ALL per PoS, polisemia e strada del router (D-022) e costi dei sistemi LLM (D-023): `scripts/breakdown.py` scrive `docs/BREAKDOWN.md` dai run già salvati, con lo scorer ufficiale e 0 richieste; le 20 F1 di controllo coincidono con la Tabella 4 del paper. Sui verbi v2 77,9 (prompt acceso 76,5, Context2Vec 57,6); sulle 2.984 istanze in disaccordo v2 73,3, v1 72,3, prompt acceso 71,9, spento 67,4. Costi su ALL: richieste 5.937 (prompt diretto), 8.921 (v1), 19.891 (v2); il prompt acceso dà 84 risposte giuste in meno di quello spento (F1 più alta solo per le astensioni); v2 contro v1: +32 risposte giuste per 17,4 milioni di token. Prima: run completi su tutti i dataset e ALL (D-021; F1 ALL: v2 84,7, v1 84,3, prompt acceso 84,0, spento 82,3). Prossimo: verifica di Antonio, commit, rigenerare `docs/BREAKDOWN.md` a commit pulito; poi ablation sui tool o error analysis.
+**Step corrente**: Fase 4. Fatti: run completi su tutti i dataset e ALL (D-021; F1 ALL: v2 84,7, v1 84,3, prompt acceso 84,0, spento 82,3; McNemar su ALL v2 contro v1 p = 0,063) e breakdown con costi (D-022, D-023), in `docs/BREAKDOWN.md` generato a commit pulito 868f3a0: le 20 F1 di controllo coincidono con la Tabella 4; sulle 2.984 istanze in disaccordo v2 73,3, v1 72,3, prompt acceso 71,9, spento 67,4; richieste su ALL 5.937 (prompt diretto), 8.921 (v1), 19.891 (v2); il prompt acceso dà 84 risposte giuste in meno di quello spento. Prossimo: scegliere fra ablation sui tool, error analysis qualitativa e la chiusura dei test di significatività: il McNemar su ALL e per dataset è già in D-021, ma calcolato con uno script fuori dal repo; per spuntare la casella va portato nel repo con un test.
 
 ## Fase 0 — Setup e comprensione
 - [x] Rilettura condivisa di `CLAUDE.md` e `docs/`; elenco dubbi aperti
@@ -35,9 +35,9 @@ Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'
 - [ ] Iterazione del prompt sul dev set (SemEval-2007)
 
 ## Fase 4 — Esperimenti
-- [ ] Run completi su tutti i dataset e ALL
+- [x] Run completi su tutti i dataset e ALL (D-021)
 - [ ] Ablation sui tool
-- [ ] Breakdown per PoS e polisemia; costi
+- [x] Breakdown per PoS e polisemia; costi (D-022, D-023: `docs/BREAKDOWN.md`)
 - [ ] Test di significatività
 - [ ] Error analysis qualitativa
 
