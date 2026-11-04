@@ -648,3 +648,37 @@ Fra il 16% e il 22% delle istanze in disaccordo va al ripiego, perché l'approfo
   - `semcor_examples` è stato chiamato 4.551 volte, `related_senses` 399, `sense_frequency` 43;
 - **frequenza**: la risposta coincide con l'MFS 530 volte su 2.830, mentre l'MFS è giusto 639 volte. Il senso 1 esce 648 volte, contro 765 nel gold. Il modello sceglie i sensi frequenti un po' meno di quanto dovrebbe: nessuna dipendenza dalla frequenza;
 - **esattezza**: delle risposte del ciclo, 2.120 su 2.830 sono giuste (74,9%).
+
+## D-022 — Breakdown su ALL per PoS, polisemia e strada del router (2026-11-04)
+**Contesto**: lo step "Breakdown per PoS e polisemia" della Fase 4. Si calcola dai run già salvati, senza richieste all'API.
+
+**Decisioni** (di Antonio, le tre opzioni consigliate):
+1. **Punteggio di un sottoinsieme**: (A) lo scorer ufficiale `Scorer.java` su file gold e file di predizioni ridotti alle sole istanze del gruppo. Scartata: (B) uno scorer Python, che andrebbe prima verificato contro quello ufficiale senza dare vantaggi.
+2. **Dove vanno i risultati**: (A) un documento separato, `docs/BREAKDOWN.md`, generato da `scripts/breakdown.py`. Scartata: (B) una sezione di `RESULTS.md`, che costringerebbe a rieseguire tutte le baseline a ogni rigenerazione.
+3. **Divisione per strada del router**: sì, oltre a PoS e polisemia. Le strade sono tre: monosemiche, accordo (risposta accettata), disaccordo (approfondimento in v1, ciclo ReAct in v2). Il router è lo stesso in v1 e v2, e lo script lo verifica. La strada dipende solo dall'istanza, quindi divide anche gli altri sistemi.
+
+**Sistemi**: primo senso di WordNet, MFS, Lesk esteso + embeddings, Naive Bayes; IMS, IMS-s+emb e Context2Vec, dai file del paper in `Output_Systems_ALL/`; prompt diretto spento e acceso, v1 e v2 accese. Per ogni sistema si usa l'ultimo run su ALL in `results/`.
+
+**Verifica**: primo senso di WordNet e MFS danno le stesse risposte del paper (D-010), mentre IMS, IMS-s+emb e Context2Vec sono proprio i file del paper. Le loro 20 F1 per PoS coincidono tutte con la Tabella 4 del paper, alla cifra decimale. `tests/test_breakdown.py` lo controlla su IMS e sul file del primo senso.
+
+**Risultati** (F1 su ALL, run a 317d42e):
+
+| Sistema | Nomi | Verbi | Agg. | Avv. | 8-15 sensi | 16+ sensi | Disaccordo |
+|---|---|---|---|---|---|---|---|
+| MFS su SemCor | 67,6 | 49,6 | 73,1 | 80,5 | 46,0 | 25,1 | 23,8 |
+| Context2Vec | 71,0 | 57,6 | 75,2 | 82,7 | 52,5 | 40,8 | 43,6 |
+| Prompt diretto spento | 84,7 | 74,1 | 84,8 | 84,4 | 68,6 | 68,4 | 67,4 |
+| Prompt diretto acceso | 86,1 | 76,5 | 85,6 | 87,9 | 71,2 | 69,6 | 71,9 |
+| v1 accesa | 86,5 | 77,0 | 85,9 | 88,2 | 72,0 | 69,9 | 72,3 |
+| v2 accesa | 86,8 | 77,9 | 85,8 | 87,9 | 73,0 | 70,7 | 73,3 |
+
+**Cosa si vede**:
+- **verbi**, i più polisemici (10,4 sensi in media): i quattro sistemi LLM sono fra 16,5 e 20,3 punti sopra il migliore del paper (Context2Vec, 57,6), e v2 è il migliore dei nostri (77,9). Ma sui verbi il prompt diretto acceso ha una precisione più alta di v2 (P 81,7 contro 78,0) e risponde solo a 1.454 verbi su 1.652, per i tagli a MAX_TOKENS: il vantaggio di v2 sui verbi è soprattutto di copertura (R 77,9 contro 71,9);
+- **polisemia**: il distacco dalle baseline cresce con il numero di sensi. Con 16+ sensi l'MFS è a 25,1 e v2 a 70,7;
+- **strada del router**: sulle 2.953 istanze in accordo v1 e v2 danno la risposta del prompt spento (89,4), mentre il prompt acceso scende a 88,4. Sulle 2.984 in disaccordo, dove gli agenti lavorano davvero, si passa da 67,4 (spento) a 71,9 (acceso), 72,3 (v1) e 73,3 (v2). Lì le baseline classiche sono fra 23,8 e 32,2: il router manda nel ciclo proprio le istanze difficili;
+- **Lesk esteso + embeddings**: sugli aggettivi il nostro dà 74,0 contro 51,7 del paper. È coerente con la differenza già nota nel trattamento degli aggettivi (D-013), ma la causa non è verificata.
+
+**Conseguenze**:
+- codice in `src/wsd_agent/breakdown.py` (etichette e punteggio dei sottoinsiemi), script `scripts/breakdown.py`, test `tests/test_breakdown.py`;
+- `docs/BREAKDOWN.md` va rigenerato a commit pulito, perché la sua intestazione riporta lo stato del working tree, come `RESULTS.md`;
+- la parte "costi" dello step (token e richieste per sistema) non è ancora fatta.
