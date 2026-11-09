@@ -22,6 +22,7 @@ relation among all the wrong candidates of the instance: what a system
 choosing a wrong sense at random would get.
 """
 
+import random
 from collections import Counter
 from collections.abc import Iterable, Sequence
 
@@ -86,3 +87,23 @@ def mean_shares(distributions: Sequence[dict[str, float]]) -> dict[str, float]:
     if not distributions:
         return {r: 0.0 for r in RELATIONS}
     return {r: sum(d[r] for d in distributions) / len(distributions) for r in RELATIONS}
+
+
+def stratified_sample(
+    groups: dict[str, Iterable[str]], sizes: dict[str, int], seed: int
+) -> dict[str, list[str]]:
+    """A random sample of sizes[g] ids from each group g, the same for the same seed.
+
+    The ids of each group are sorted before sampling, so the sample does not
+    depend on the order in which they were collected.
+    """
+    if groups.keys() != sizes.keys():
+        raise ValueError("groups and sizes must have the same names")
+    rng = random.Random(seed)
+    sample = {}
+    for name in sorted(groups):
+        ids = sorted(groups[name])
+        if sizes[name] > len(ids):
+            raise ValueError(f"group {name}: {sizes[name]} requested, {len(ids)} available")
+        sample[name] = sorted(rng.sample(ids, sizes[name]))
+    return sample

@@ -9,6 +9,7 @@ from wsd_agent.errors import (
     mean_shares,
     relation,
     shares,
+    stratified_sample,
 )
 from wsd_agent.wordnet import DEFAULT_DATA_DIR, candidates, load_wordnet
 
@@ -77,3 +78,16 @@ def test_shares_and_their_mean():
     a, b = dict.fromkeys(RELATIONS, 0.0), dict.fromkeys(RELATIONS, 0.0)
     a["sisters"], b["unrelated"] = 1.0, 1.0
     assert mean_shares([a, b])["sisters"] == 0.5
+
+
+def test_stratified_sample_is_reproducible_and_order_free():
+    groups = {"a": [f"a{k}" for k in range(20)], "b": ["b1", "b2", "b3"]}
+    sizes = {"a": 5, "b": 3}
+    first = stratified_sample(groups, sizes, seed=1)
+    assert first == stratified_sample({"b": groups["b"][::-1], "a": groups["a"][::-1]},
+                                      sizes, seed=1)
+    assert len(first["a"]) == 5 and set(first["a"]) <= set(groups["a"])
+    assert first["b"] == ["b1", "b2", "b3"]
+    assert first != stratified_sample(groups, sizes, seed=2)
+    with pytest.raises(ValueError, match="4 requested, 3 available"):
+        stratified_sample(groups, {"a": 1, "b": 4}, seed=1)
