@@ -11,6 +11,7 @@ from wsd_agent.gold import load_gold
 from wsd_agent.predictions import (
     Score,
     _java_release,
+    latest_run,
     parse_scorer_output,
     run_scorer,
     save_run,
@@ -136,3 +137,21 @@ def test_save_run_creates_a_complete_folder(tmp_path):
     assert config["score"] == {"precision": 100.0, "recall": 87.9, "f1": 93.6}
     assert config["gold_path"].endswith("semeval2007/semeval2007.gold.key.txt")
     assert {"python", "nltk", "java", "git_commit"} <= set(config["versions"])
+
+
+def _fake_run(results_dir, folder, system, dataset):
+    run_dir = results_dir / folder
+    run_dir.mkdir()
+    (run_dir / "config.json").write_text(json.dumps({"system": system, "dataset": dataset}))
+    return run_dir
+
+
+def test_latest_run_takes_the_newest_run_of_exactly_that_system(tmp_path):
+    _fake_run(tmp_path, "2026-11-01_100000_x_y", "x", "y")
+    newest = _fake_run(tmp_path, "2026-11-02_100000_x_y", "x", "y")
+    # Ends in "_x_y" too, but it is system "a_x": not a run of "x".
+    _fake_run(tmp_path, "2026-11-03_100000_a_x_y", "a_x", "y")
+    run = latest_run("x", "y", tmp_path)
+    assert run["run_dir"] == newest and run["system"] == "x"
+    with pytest.raises(FileNotFoundError):
+        latest_run("x", "z", tmp_path)

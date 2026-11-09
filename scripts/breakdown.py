@@ -22,7 +22,6 @@ Usage:
 """
 
 import argparse
-import json
 from datetime import date
 from pathlib import Path
 
@@ -39,7 +38,7 @@ from wsd_agent.breakdown import (
 from wsd_agent.corpus import load_corpus
 from wsd_agent.costs import Cost, load_calls, total_cost
 from wsd_agent.gold import load_gold
-from wsd_agent.predictions import RESULTS_DIR, git_state, run_scorer
+from wsd_agent.predictions import git_state, latest_run, run_scorer
 from wsd_agent.wordnet import load_wordnet
 
 FRAMEWORK = Path(__file__).resolve().parents[1] / "data/WSD_Evaluation_Framework"
@@ -89,19 +88,6 @@ FREE_REQUESTS_PER_MINUTE = 30
 
 ROUTE_NAMES = {"monosemous": "Monosemiche", "agreement": "Accordo (accettate)",
                "disagreement": "Disaccordo (approfondite)"}
-
-
-def latest_run(system: str, dataset: str, results_dir: Path = RESULTS_DIR) -> dict:
-    """config.json of the most recent run of system on dataset, plus its folder."""
-    found = None
-    # Folder names start with the date and time, so sorting them sorts the runs.
-    for run_dir in sorted(results_dir.glob(f"*_{system}_{dataset}")):
-        config = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
-        if config["system"] == system and config["dataset"] == dataset:
-            found = {**config, "run_dir": run_dir}
-    if found is None:
-        raise FileNotFoundError(f"no run of {system} on {dataset} in {results_dir}")
-    return found
 
 
 def _table(title_cells: list[str], scores: dict, overall: dict, order: list[str],

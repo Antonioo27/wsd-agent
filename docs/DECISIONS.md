@@ -745,3 +745,59 @@ Fra il 16% e il 22% delle istanze in disaccordo va al ripiego, perché l'approfo
 **Prova di 20 istanze** su senseval2 senza `semcor_examples`: 0 richieste del prompt diretto, 43 del ciclo su 10 istanze. Il modello usa `related_senses` al posto del tool tolto (14 chiamate). Un errore 500 INTERNAL di Google: nei run completi si rilancia il comando, e partono solo le richieste fallite.
 
 **Valutazione prevista**: per ogni run, F1 con lo scorer ufficiale su senseval2, McNemar contro la v2 completa sulle stesse istanze, e quali tool il modello usa al posto di quello tolto.
+
+**Risultati** (2026-11-08; i 4 run al commit c59d796 con il tree pulito; McNemar e correzione di Bonferroni da `docs/SIGNIFICANCE.md`, D-026). Su senseval2, 2.282 istanze, 914 nel ciclo; la v2 completa ha F1 84,6 e 1.929 risposte giuste:
+
+| Tool tolto | F1 | Giuste | Giuste solo per la v2 completa | Giuste solo senza il tool | p | p corretto (× 4) |
+|---|---|---|---|---|---|---|
+| `semcor_examples` | 83,8 | 1.911 (−18) | 47 | 29 | 0,050 | 0,202 |
+| `lesk_overlap` | 84,0 | 1.916 (−13) | 38 | 25 | 0,130 | 0,520 |
+| `related_senses` | 84,3 | 1.922 (−7) | 30 | 23 | 0,410 | 1,000 |
+| `lesk_emb_scores` | 84,7 | 1.932 (+3) | 35 | 38 | 0,815 | 1,000 |
+
+Per ogni run è verificato che il router manda nel ciclo le stesse 914 istanze e che fuori dal ciclo le predizioni sono identiche a quelle della v2 completa.
+
+**Uso dei tool nel ciclo** (chiamate sulle 914 istanze):
+
+| Run | `semcor_examples` | `lesk_overlap` | `lesk_emb_scores` | `related_senses` | `sense_frequency` | Istanze con 4 chiamate | Tagli a 4096 token |
+|---|---|---|---|---|---|---|---|
+| v2 completa | 1.351 | 914 | 871 | 141 | 15 | 709 | 34 |
+| senza `semcor_examples` | - | 913 | 877 | 1.042 | 89 | 456 | 48 |
+| senza `lesk_overlap` | 1.406 | - | 910 | 473 | 11 | 481 | 45 |
+| senza `lesk_emb_scores` | 1.165 | 914 | - | 573 | 33 | 416 | 53 |
+| senza `related_senses` | 1.456 | 913 | 894 | - | 88 | 719 | 50 |
+
+**Lettura**:
+- **nessun tool da solo è indispensabile**: nessuna differenza è significativa, nemmeno senza correzione (il p più basso, 0,050, è appena sopra la soglia). Con 53-76 istanze discordi per confronto il test ha poca potenza: differenze di 10-20 risposte su 2.282 non si possono né dimostrare né escludere;
+- **ordine dei contributi**: `semcor_examples` > `lesk_overlap` > `related_senses` > `lesk_emb_scores`. Gli esempi annotati di SemCor sono il tool la cui assenza si sente di più; `lesk_emb_scores` sembra ridondante con `lesk_overlap`, che dà un segnale simile (sovrapposizione fra contesto e glosse);
+- **il modello compensa**: al posto del tool tolto usa soprattutto `related_senses`, poco usato nella v2 completa (141 chiamate, fino a 1.042 senza `semcor_examples`). Senza `related_senses` usa di più `semcor_examples`;
+- **togliere un tool aumenta sempre i tagli a 4096 token** (da 34 a 45-53).
+
+**Andamento**: le richieste fallite (errori 500 di Google, cadute della rete locale) sono state rimandate rilanciando il run, finché non è stato completo: 3 tentativi per ogni tool. Il 2026-11-05 alle 23:36 il computer si è spento senza la normale sequenza di chiusura; `cache/chat.jsonl` finiva con 551 byte nulli, tolti dopo una copia di backup (le 18.228 righe valide erano intatte). Log e script dei run in `results/ablation_logs/`.
+
+Run ufficiali: `results/2026-11-05_220804_agent-v2-react-high-no-semcor_examples_senseval2`, `results/2026-11-06_224303_agent-v2-react-high-no-lesk_overlap_senseval2`, `results/2026-11-07_083007_agent-v2-react-high-no-lesk_emb_scores_senseval2`, `results/2026-11-07_184609_agent-v2-react-high-no-related_senses_senseval2`. I run precedenti degli stessi sistemi sono i tentativi con errori.
+
+## D-026 — Test di significatività: McNemar esatto nel repo (2026-11-09)
+**Contesto**: lo step "Test di significatività" della Fase 4. Fino a qui il test di McNemar (D-019, D-020, D-021) era calcolato da uno script provvisorio fuori dal repo, senza test, poi perso; serve anche per l'ablation (D-025).
+
+**Decisioni** (di Antonio, le tre opzioni consigliate):
+1. **Dove vanno i risultati**: (A) un documento generato, `docs/SIGNIFICANCE.md`, da `scripts/significance.py`, come `BREAKDOWN.md`: si rigenera con un comando su un commit pulito ed è citabile. Scartata: (B) uno script che confronta due run e stampa il risultato, da copiare a mano.
+2. **Confronti multipli**: (A) p grezzo e p corretto con Bonferroni dentro ogni famiglia di test (p × m, al massimo 1). Scartate: (B) Holm, un po' meno conservativa ma più lunga da spiegare, e che su questi numeri non cambia nessuna conclusione; (C) solo il p grezzo.
+3. **Gruppi del breakdown**: (A) no. Per strada del router non serve: v1 e v2 hanno lo stesso router e la stessa risposta veloce, quindi tutta la loro differenza è nel gruppo "disaccordo". Per PoS e polisemia sarebbero decine di test su gruppi piccoli, quasi sempre non significativi dopo la correzione. Scartata: (B) solo PoS, per v2 contro v1 e contro il prompt acceso.
+
+**Il test**: McNemar esatto, bilaterale. Contano solo le istanze discordi: b giuste solo per A, c giuste solo per B, n = b + c. Se i due sistemi si equivalgono, b segue una binomiale(n, ½) e p = min(1, 2 · Σⱼ₌₀^{min(b,c)} C(n, j) / 2ⁿ). Esatto invece dell'approssimazione con il chi-quadro, perché le istanze discordi sono spesso poche decine. Un'istanza è giusta se la chiave predetta è una di quelle del gold, come nello scorer ufficiale; un'istanza senza risposta conta come sbagliata. Il t-test su più run usato dal docente (`docs/PROJECT_BRIEF.md`) qui non si applica: con temperatura 0 e la cache c'è un solo run per sistema.
+
+**Famiglie** (Bonferroni dentro ognuna): i 4 confronti di D-021 su ALL; v2 contro v1 su ognuno dei 5 dataset; le 4 ablation di D-025 su senseval2.
+
+**Realizzazione**:
+- `src/wsd_agent/significance.py`: `correct_ids`, `mcnemar_exact`, `compare` (anche su un sottoinsieme di istanze), `bonferroni`. Rifiuta predizioni di istanze che non sono nel gold o con più di una chiave;
+- `scripts/significance.py`: usa l'ultimo run di ogni sistema; controlla per ogni run che le risposte giuste coincidano con la recall dello scorer ufficiale, e per l'ablation che le istanze nel ciclo siano le stesse e che fuori dal ciclo le predizioni siano identiche;
+- `latest_run` passa da `scripts/breakdown.py` a `src/wsd_agent/predictions.py`, per usarlo in entrambi gli script (`BREAKDOWN.md` rigenerato resta identico);
+- test: `tests/test_significance.py` (valori calcolati a mano, simmetria, gold con più chiavi, istanze senza risposta, errori) e un test di `latest_run`.
+
+**Verifiche**: lo script ritrova i numeri già scritti in D-021 (v2 contro v1 su ALL 155 contro 123, p = 0,063; su senseval2 p = 0,053; su senseval3 38 contro 38) e in D-020 (v2 contro v1 sul dev, 17 contro 11, p = 0,34).
+
+**Risultati** (`docs/SIGNIFICANCE.md`):
+- **su ALL**: entrambi gli agenti battono i due prompt diretti, p < 0,0001 anche dopo la correzione. v2 contro v1: p = 0,063, corretto 0,251, non significativo;
+- **per dataset**: v2 contro v1 non è significativo su nessuno (p corretto da 0,265 in su);
+- **ablation**: nessun tool tolto dà una differenza significativa (p corretto da 0,202 in su).

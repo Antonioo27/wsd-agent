@@ -197,3 +197,20 @@ def save_run(
         json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
     return RunResult(run_dir=run_dir, score=score)
+
+
+def latest_run(system: str, dataset: str, results_dir: str | Path = RESULTS_DIR) -> dict:
+    """config.json of the most recent run of system on dataset, plus its folder.
+
+    The folder is under "run_dir". Only runs whose config.json names exactly
+    this system and dataset count (the folder of "a_x" on "y" also ends in "_x_y").
+    """
+    found = None
+    # Folder names start with the date and time, so sorting them sorts the runs.
+    for run_dir in sorted(Path(results_dir).glob(f"*_{system}_{dataset}")):
+        config = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
+        if config["system"] == system and config["dataset"] == dataset:
+            found = {**config, "run_dir": run_dir}
+    if found is None:
+        raise FileNotFoundError(f"no run of {system} on {dataset} in {results_dir}")
+    return found
