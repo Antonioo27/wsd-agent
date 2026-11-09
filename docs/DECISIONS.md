@@ -801,3 +801,19 @@ Run ufficiali: `results/2026-11-05_220804_agent-v2-react-high-no-semcor_examples
 - **su ALL**: entrambi gli agenti battono i due prompt diretti, p < 0,0001 anche dopo la correzione. v2 contro v1: p = 0,063, corretto 0,251, non significativo;
 - **per dataset**: v2 contro v1 non è significativo su nessuno (p corretto da 0,265 in su);
 - **ablation**: nessun tool tolto dà una differenza significativa (p corretto da 0,202 in su).
+
+## D-027 — Error analysis: parte automatica (2026-11-09)
+**Contesto**: lo step "Error analysis qualitativa" della Fase 4. Il brief chiede esempi in cui l'agente sbaglia, "con la sua motivazione e le evidenze dei tool". Le evidenze sono in `outcomes.jsonl`: ogni chiamata ai tool con il suo output. La motivazione no: il modello risponde solo con il numero del senso, e del ragionamento l'API restituisce il numero di token, non il testo.
+
+**Decisioni** (di Antonio, le tre opzioni consigliate):
+1. **Due parti**: (1) automatica, su tutti gli errori di ALL; (2) qualitativa, su un campione di 60 errori della v2, estratto a caso con seed fisso e stratificato per strada (20 accettate, 30 dal ciclo, 10 dal ripiego). Scartate: (B) 100 errori, il doppio della lettura; (C) errori scelti a mano, più facili da raccontare ma non rappresentativi.
+2. **Chi annota il campione**: (A) Claude propone una categoria e una riga di motivazione per ogni errore in `docs/error_annotations.csv`, Antonio le rivede e corregge. Scartata: (B) Antonio annota da zero.
+3. **Motivazione del modello**: (A) nessuna nuova chiamata: si usano le evidenze dei tool e la scelta finale, e il report dice che il ragionamento non è registrato. Scartate: (B) chiedere una spiegazione a posteriori sulle 60 istanze, che non è il ragionamento che ha prodotto la risposta; (C) rifare le 60 istanze chiedendo il riassunto del ragionamento, non verificato per Gemma 4 e con risposte che potrebbero cambiare.
+
+**Parte automatica** (`scripts/error_analysis.py` → `docs/ERRORS.md`, `src/wsd_agent/errors.py`):
+- **vicinanza in WordNet** fra senso scelto e senso gold, dalla più vicina alla più lontana: stesso synset, genitore-figlio (iperonimo diretto; per gli aggettivi satellite l'aggettivo testa del gruppo), fratelli (iperonimo diretto in comune), stesso supersenso (stesso file lessicografico, per esempio `verb.change`), supersenso diverso. Con più chiavi gold conta la relazione più vicina;
+- **confronto con il caso**: per le stesse istanze, la quota di ogni relazione fra tutti i candidati sbagliati, cioè cosa darebbe un sistema che sceglie a caso un senso sbagliato;
+- **frequenza**: se la risposta è il senso 1 di WordNet o l'MFS di SemCor, se il gold contiene il senso 1, se nessun senso gold compare mai in SemCor;
+- per 6 sistemi (MFS, Lesk + embeddings, i due prompt diretti, v1, v2) sulla vicinanza; per la v2 anche per PoS, per strada e per lemma.
+
+**Limite della misura**: "supersenso diverso" non vuol dire errore grossolano. I file lessicografici separano anche sensi molto vicini: *field* "a piece of land cleared of trees" (`noun.location`) contro *plain* "extensive tract of level open land" (`noun.object`); *vespers* (`noun.time`) contro "evening prayer" (`noun.communication`). La vicinanza in WordNet è quindi una stima per difetto di quanto sono fini gli errori; la parte qualitativa serve anche a misurare questo scarto.
