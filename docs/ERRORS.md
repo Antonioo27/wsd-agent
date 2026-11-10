@@ -3,8 +3,8 @@
 Documento generato da `uv run python scripts/error_analysis.py`: non modificarlo a mano,
 rilancia lo script. Nessun sistema viene rieseguito e nessuna richiesta va all'API.
 
-- Data: 2026-11-09
-- Commit: `53b1504d1f5db41e684f36629b27ceb57f8f578d` (nessuna modifica non committata)
+- Data: 2026-11-10
+- Commit: `59453d2cbfdab5a31b638cc3b67c34f213937b28` (nessuna modifica non committata)
 - Predizioni: l'ultimo run su ALL di ogni sistema in `results/` (elenco in fondo).
 - Un errore è una risposta che non è fra le chiavi gold dell'istanza (D-026). Le
   monosemiche non si possono sbagliare; le istanze senza risposta sono contate a parte.
@@ -107,6 +107,36 @@ quel lemma.
 | think | verbi | 13 | 11 | 7 |
 | thing | nomi | 12 | 13 | 7 |
 | support | nomi | 11 | 12 | 7 |
+
+## Campione annotato degli errori della v2 (parte qualitativa)
+
+60 errori della v2 estratti a caso per strada (D-027), letti uno per uno: le schede sono in
+`docs/ERROR_CARDS.md`, la categoria e la motivazione di ogni errore in
+`docs/error_annotations.csv`. Una sola categoria principale per errore:
+
+- **Grana fine**: anche la risposta si regge: un annotatore potrebbe esitare fra i due sensi;
+- **Gold discutibile**: la risposta è giusta almeno quanto il gold;
+- **Contesto insufficiente**: per decidere serve il resto del documento, che il modello non vede;
+- **Tool fuorviante**: un tool ha spinto verso un senso chiaramente peggiore del gold;
+- **Senso frequente**: il contesto indica il gold, ma viene scelto il senso più frequente;
+- **Errore del dataset**: il gold è palesemente sbagliato;
+- **Errore del modello**: contesto sufficiente e nessun tool responsabile, ma la scelta è sbagliata.
+
+Gli strati sono campionati con frazioni diverse: 20 errori su 313 (accettate), 30 errori su 710 (ciclo ReAct), 10 errori su 83 (ripiego).
+La stima su tutti gli errori pesa ogni strato con la sua quota di errori: per la categoria c,
+somma sugli strati s di (errori in s / errori totali) × (quota di c nel campione di s).
+Con 60 errori la stima è grossolana: serve a vedere l'ordine di grandezza.
+
+| Categoria | Accettate | Ciclo ReAct | Ripiego | Campione | Stima su tutti gli errori (%) |
+|---|---|---|---|---|---|
+| Grana fine | 13 | 14 | 3 | 30 | 50,6 |
+| Gold discutibile | 3 | 9 | 5 | 17 | 27,3 |
+| Contesto insufficiente | 1 | 2 | 1 | 4 | 6,4 |
+| Tool fuorviante | 0 | 4 | 0 | 4 | 8,6 |
+| Senso frequente | 3 | 0 | 0 | 3 | 4,2 |
+| Errore del dataset | 0 | 1 | 0 | 1 | 2,1 |
+| Errore del modello | 0 | 0 | 1 | 1 | 0,8 |
+| **Totale** | 20 | 30 | 10 | 60 | 100,0 |
 
 ## Run usati
 
