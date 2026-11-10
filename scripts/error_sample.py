@@ -18,7 +18,7 @@ import csv
 import json
 
 from wsd_agent.corpus import load_corpus
-from wsd_agent.errors import error_relation, stratified_sample
+from wsd_agent.errors import STRATA, error_relation, stratified_sample
 from wsd_agent.gold import load_gold
 from wsd_agent.predictions import REPO_ROOT, git_state, latest_run
 from wsd_agent.wordnet import candidates, load_wordnet
@@ -28,12 +28,6 @@ CARDS = REPO_ROOT / "docs/ERROR_CARDS.md"
 ANNOTATIONS = REPO_ROOT / "docs/error_annotations.csv"
 SYSTEM = "agent-v2-react-high"
 SEED = 27  # D-027
-# Strata of the sample (D-027): routes of the v2 outcomes in each one.
-STRATA = {
-    "accepted": ("accepted",),
-    "loop": ("agent",),
-    "fallback": ("fallback", "no-evidence"),
-}
 SIZES = {"accepted": 20, "loop": 30, "fallback": 10}
 STRATUM_NAMES = {
     "accepted": "accettata (risposta veloce = MFS = Lesk+emb)",

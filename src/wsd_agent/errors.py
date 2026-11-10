@@ -30,6 +30,23 @@ from nltk.corpus.reader.wordnet import Synset, WordNetCorpusReader
 
 RELATIONS = ("same-synset", "parent-child", "sisters", "same-supersense", "unrelated")
 
+# Strata of the sample of v2 errors (D-027): the routes of the v2 outcomes in each.
+STRATA = {
+    "accepted": ("accepted",),
+    "loop": ("agent",),
+    "fallback": ("fallback", "no-evidence"),
+}
+# Categories of the annotated sample (D-027), one main category per error.
+CATEGORIES = (
+    "fine-grained",
+    "questionable-gold",
+    "insufficient-context",
+    "misleading-tool",
+    "frequency-bias",
+    "dataset-error",
+    "model-error",
+)
+
 
 def _parents(synset: Synset) -> set[Synset]:
     if synset.pos() == "s":  # adjective satellite: the head of its cluster
@@ -107,3 +124,28 @@ def stratified_sample(
             raise ValueError(f"group {name}: {sizes[name]} requested, {len(ids)} available")
         sample[name] = sorted(rng.sample(ids, sizes[name]))
     return sample
+
+
+def stratified_shares(
+    samples: dict[str, Sequence[str]], population: dict[str, int], labels: Sequence[str]
+) -> dict[str, float]:
+    """Estimated share of each label in the whole population, from a stratified sample.
+
+    Stratum s holds population[s] of the N items and its sample is samples[s].
+    Each stratum weighs population[s] / N:
+        share(label) = sum over s of (population[s] / N) * (count of label in samples[s]
+                       / len(samples[s]))
+    so a stratum sampled at a higher rate does not count more than its size.
+    """
+    if samples.keys() != population.keys():
+        raise ValueError("samples and population must have the same strata")
+    if unknown := {x for s in samples.values() for x in s} - set(labels):
+        raise ValueError(f"unknown labels: {sorted(unknown)}")
+    if any(not s for s in samples.values()):
+        raise ValueError("every stratum needs a non-empty sample")
+    total = sum(population.values())
+    return {
+        label: sum(population[s] / total * samples[s].count(label) / len(samples[s])
+                   for s in samples)
+        for label in labels
+    }

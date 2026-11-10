@@ -1,7 +1,7 @@
 # Roadmap
 
 Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'ha verificato.
-**Step corrente**: Fase 4, error analysis qualitativa. Prima: test di significatività nel repo (D-026, `docs/SIGNIFICANCE.md`: gli agenti battono i prompt diretti, p < 0,0001; v2 contro v1 non significativo, p corretto 0,251); ablation sui tool su senseval2 (D-025: F1 da 83,8 a 84,7 contro 84,6 della v2 completa, nessuna differenza significativa; `semcor_examples` è il tool che pesa di più); breakdown e costi (D-022, D-023, `docs/BREAKDOWN.md`); run completi (D-021; F1 ALL: v2 84,7, v1 84,3, prompt acceso 84,0, spento 82,3); prompt non iterato per scelta (D-024).
+**Step corrente**: Fase 4, error analysis qualitativa, da verificare: 60 errori della v2 annotati (D-027, `docs/ERROR_CARDS.md`, `docs/error_annotations.csv`; stima: grana fine 50,6%, gold discutibile 27,3%), tabella in `docs/ERRORS.md`. Prima: test di significatività nel repo (D-026, `docs/SIGNIFICANCE.md`: gli agenti battono i prompt diretti, p < 0,0001; v2 contro v1 non significativo, p corretto 0,251); ablation sui tool su senseval2 (D-025: F1 da 83,8 a 84,7 contro 84,6 della v2 completa, nessuna differenza significativa; `semcor_examples` è il tool che pesa di più); breakdown e costi (D-022, D-023, `docs/BREAKDOWN.md`); run completi (D-021; F1 ALL: v2 84,7, v1 84,3, prompt acceso 84,0, spento 82,3); prompt non iterato per scelta (D-024).
 
 ## Fase 0 — Setup e comprensione
 - [x] Rilettura condivisa di `CLAUDE.md` e `docs/`; elenco dubbi aperti

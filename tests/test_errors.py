@@ -10,6 +10,7 @@ from wsd_agent.errors import (
     relation,
     shares,
     stratified_sample,
+    stratified_shares,
 )
 from wsd_agent.wordnet import DEFAULT_DATA_DIR, candidates, load_wordnet
 
@@ -91,3 +92,17 @@ def test_stratified_sample_is_reproducible_and_order_free():
     assert first != stratified_sample(groups, sizes, seed=2)
     with pytest.raises(ValueError, match="4 requested, 3 available"):
         stratified_sample(groups, {"a": 1, "b": 4}, seed=1)
+
+
+def test_stratified_shares_weigh_each_stratum_by_its_size():
+    samples = {"a": ["x", "x", "y", "y"], "b": ["x", "y", "y", "y"]}
+    population = {"a": 100, "b": 300}
+    est = stratified_shares(samples, population, ["x", "y", "z"])
+    # x: 100/400 * 2/4 + 300/400 * 1/4 = 0.3125, not the raw 3/8 of the sample.
+    assert est == pytest.approx({"x": 0.3125, "y": 0.6875, "z": 0.0})
+    with pytest.raises(ValueError, match="unknown labels"):
+        stratified_shares(samples, population, ["x"])
+    with pytest.raises(ValueError, match="same strata"):
+        stratified_shares(samples, {"a": 100}, ["x", "y"])
+    with pytest.raises(ValueError, match="non-empty"):
+        stratified_shares({"a": [], "b": ["x"]}, population, ["x"])

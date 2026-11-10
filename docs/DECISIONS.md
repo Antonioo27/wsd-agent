@@ -817,3 +817,18 @@ Run ufficiali: `results/2026-11-05_220804_agent-v2-react-high-no-semcor_examples
 - per 6 sistemi (MFS, Lesk + embeddings, i due prompt diretti, v1, v2) sulla vicinanza; per la v2 anche per PoS, per strada e per lemma.
 
 **Limite della misura**: "supersenso diverso" non vuol dire errore grossolano. I file lessicografici separano anche sensi molto vicini: *field* "a piece of land cleared of trees" (`noun.location`) contro *plain* "extensive tract of level open land" (`noun.object`); *vespers* (`noun.time`) contro "evening prayer" (`noun.communication`). La vicinanza in WordNet è quindi una stima per difetto di quanto sono fini gli errori; la parte qualitativa serve anche a misurare questo scarto.
+
+**Parte qualitativa** (`scripts/error_sample.py` → `docs/ERROR_CARDS.md` e `docs/error_annotations.csv`; tabella in `docs/ERRORS.md`, 2026-11-10):
+- campione con seed 27 dal run `2026-11-04_132928_agent-v2-react-high_ALL`: 20 errori su 313 accettate, 30 su 710 dal ciclo, 10 su 83 dal ripiego (`fallback` e `no-evidence`). Una scheda per errore: frase con la parola fra parentesi quadre, sensi candidati, voti del router, chiamate ai tool con il loro output;
+- **una sola categoria principale per errore**, l'eventuale causa secondaria nella nota:
+  - *grana fine*: anche la risposta si regge, un annotatore potrebbe esitare fra i due sensi;
+  - *gold discutibile*: la risposta è giusta almeno quanto il gold;
+  - *contesto insufficiente*: serve il resto del documento, che il modello non vede;
+  - *tool fuorviante*: un tool ha spinto verso un senso chiaramente peggiore del gold (se il senso scelto si regge, l'errore va in grana fine anche quando a cambiarlo è stato un tool);
+  - *senso frequente*: il contesto indica il gold, ma viene scelto il senso più frequente;
+  - *errore del dataset*: gold palesemente sbagliato (scheda 25: "close ties with the Iraqi Oil Ministry" annotato `tie%1:11:00::`, cioè "pareggio");
+  - *errore del modello*: aggiunta durante l'annotazione per la scheda 55 ("An entirely new band rings today" → "orchestra da ballo"), che nessuna delle altre copriva;
+- Claude ha proposto categoria e nota per i 60 errori; Antonio le ha committate senza modifiche (commit f6722c2);
+- **stima su tutti gli errori**: gli strati hanno frazioni di campionamento diverse (6,4%, 4,2%, 12%), quindi i conteggi del campione non si sommano così come sono. Ogni strato pesa con la sua quota di errori (`stratified_shares` in `src/wsd_agent/errors.py`): per la categoria c, somma sugli strati s di (errori in s / errori totali) × (quota di c nel campione di s);
+- risultato: grana fine 30 su 60 (stima 50,6%), gold discutibile 17 (27,3%), tool fuorviante 4 (8,6%), contesto insufficiente 4 (6,4%), senso frequente 3 (4,2%), errore del dataset 1 (2,1%), errore del modello 1 (0,8%). Con 60 errori la stima dà solo l'ordine di grandezza; i giudizi di "gold discutibile" sono nostri, non di un secondo annotatore.
+- osservazione da verificare: in 10 dei 30 errori del ciclo la risposta veloce era già giusta e il ciclo l'ha cambiata, di solito dopo `lesk_emb_scores` (metà del punteggio è la frequenza) o senza esempi SemCor per il senso giusto. Si può contare in automatico su tutto ALL.
