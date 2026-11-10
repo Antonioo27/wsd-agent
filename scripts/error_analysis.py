@@ -8,6 +8,11 @@ the most recent run on ALL of each system in results/. For every wrong answer:
 - whether it is WordNet's first sense or the most frequent sense in SemCor,
   and whether the gold sense is ever seen in SemCor.
 
+For the instances that v2 sends to the ReAct loop, it also compares the fast
+answer (the direct prompt with thinking off, checked against the
+llm-direct-minimal run) with the final answer: how often the loop corrects it
+and how often it spoils it.
+
 It also counts the categories of the annotated sample of v2 errors
 (docs/error_annotations.csv, from scripts/error_sample.py), with an estimate
 for all the errors of v2 that weighs each stratum by its size.
@@ -156,11 +161,12 @@ def main() -> None:
         return [i for i in ids if instances[i].pos in HIERARCHY_POS]
 
     # Errors of v2 by route (the raw routes of its outcomes, not the three groups of D-022).
-    raw_routes = {}
+    raw_routes, fast = {}, {}
     with open(runs[MAIN]["run_dir"] / "outcomes.jsonl", encoding="utf-8") as f:
         for line in f:
             o = json.loads(line)
             raw_routes[o["instance_id"]] = o["route"]
+            fast[o["instance_id"]] = o.get("fast_answer")
     if raw_routes.keys() != gold.keys():
         raise RuntimeError("the v2 run does not cover the instances of ALL")
     unknown = set(raw_routes.values()) - set(ROUTE_NAMES)
@@ -176,6 +182,47 @@ def main() -> None:
         route_rows.append(f"| {name} | {_int(len(ids))} | {_int(wrong)} "
                           f"| {_pct(wrong / len(ids)) if ids else '-'} |")
     total_wrong = len(main_errors) + len(unanswered)
+
+    # What the ReAct loop does to the fast answer. The fast answer is the direct prompt
+    # with thinking off (src/wsd_agent/agent.py): checked against the llm-direct-minimal run.
+    minimal = predictions["llm-direct-minimal"]
+    fast_keys = {i: keys[i][n - 1] for i, n in fast.items() if n is not None}
+    if any(minimal.get(i) != k for i, k in fast_keys.items()):
+        raise RuntimeError("the fast answers differ from the llm-direct-minimal run")
+    # Without a valid fast answer (not a sense number) the direct prompt has no answer either.
+    if any(i in minimal for i in fast if i not in fast_keys and raw_routes[i] != "monosemous"):
+        raise RuntimeError("llm-direct-minimal answers where the fast answer is missing")
+    loop = [i for i, r in raw_routes.items() if r == "agent"]
+
+    def fast_outcome(i: str) -> str:
+        if i not in fast_keys:
+            return "none"
+        return "right" if fast_keys[i] in gold[i] else "wrong"
+
+    switches = Counter((fast_outcome(i), predictions[MAIN].get(i) in gold[i]) for i in loop)
+    fast_right = switches[("right", True)] + switches[("right", False)]
+    final_right = sum(n for (_, final), n in switches.items() if final)
+    switch_rows = [
+        f"| {label} | {_int(switches[key])} | {_pct(switches[key] / len(loop))} |"
+        for label, key in (
+            ("giusta → giusta", ("right", True)),
+            ("giusta → sbagliata (il ciclo la rovina)", ("right", False)),
+            ("sbagliata → giusta (il ciclo la corregge)", ("wrong", True)),
+            ("sbagliata → sbagliata", ("wrong", False)),
+            ("non valida → giusta", ("none", True)),
+            ("non valida → sbagliata", ("none", False)),
+        )
+    ]
+    if sum(switches.values()) != len(loop):
+        raise RuntimeError("the rows of the loop table do not add up")
+    # The same split for the instances right for only one of v2 and the direct prompt
+    # (the counts of the McNemar test in docs/SIGNIFICANCE.md).
+    only_v2 = [i for i in gold
+               if predictions[MAIN].get(i) in gold[i] and minimal.get(i) not in gold[i]]
+    only_minimal = [i for i in gold
+                    if minimal.get(i) in gold[i] and predictions[MAIN].get(i) not in gold[i]]
+    in_loop = set(loop)
+    outside = Counter(raw_routes[i] for i in only_v2 + only_minimal if i not in in_loop)
 
     # Categories of the annotated sample, and their estimated share of all the v2 errors.
     sample = _annotations(main_wrong, raw_routes)
@@ -271,6 +318,35 @@ def main() -> None:
         "| Strada | Istanze | Sbagliate o senza risposta | % |",
         "|---|---|---|---|",
         *route_rows,
+        "",
+        "## Cosa fa il ciclo ReAct alla risposta veloce",
+        "",
+        "La risposta veloce è il prompt diretto con il ragionamento spento: per ogni istanza",
+        "è identica alla risposta del run `llm-direct-minimal` (verificato). Per le",
+        f"{_int(len(loop))} istanze che il router manda nel ciclo, risposta veloce contro finale.",
+        "Una risposta veloce non valida (non è un numero di senso) manda sempre nel ciclo, e lì",
+        "anche il prompt spento non ha risposta.",
+        "",
+        "| Risposta veloce → risposta finale | Istanze | % del ciclo |",
+        "|---|---|---|",
+        *switch_rows,
+        "",
+        (f"Nel ciclo la risposta veloce è giusta in {_int(fast_right)} istanze "
+         f"({_pct(fast_right / len(loop))}%), la risposta finale in {_int(final_right)} "
+         f"({_pct(final_right / len(loop))}%): il ciclo corregge"),
+        (f"{_int(switches[('wrong', True)])} risposte sbagliate, ne rovina "
+         f"{_int(switches[('right', False)])} giuste e risponde giusto a "
+         f"{_int(switches[('none', True)])} delle {_int(len(loop) - len(fast_keys.keys() & in_loop))} "
+         "senza risposta veloce valida:"),
+        f"{_int(final_right - fast_right)} giuste in più.",
+        "",
+        (f"Su tutto ALL le istanze giuste solo per la v2 sono {_int(len(only_v2))}, di cui "
+         f"{_int(len(in_loop & set(only_v2)))} dal ciclo, e quelle giuste solo per il prompt spento"),
+        (f"{_int(len(only_minimal))}, di cui {_int(len(in_loop & set(only_minimal)))} dal ciclo: "
+         "sono i conteggi del test di McNemar in `docs/SIGNIFICANCE.md`. Fuori dal"),
+        "ciclo le differenze vengono da: "
+        + ", ".join(f"{ROUTE_NAMES[r].lower()} ({_int(n)})" for r, n in outside.most_common())
+        + ".",
         "",
         "## Quanto è vicino in WordNet il senso sbagliato",
         "",
