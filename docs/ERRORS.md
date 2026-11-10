@@ -4,7 +4,7 @@ Documento generato da `uv run python scripts/error_analysis.py`: non modificarlo
 rilancia lo script. Nessun sistema viene rieseguito e nessuna richiesta va all'API.
 
 - Data: 2026-11-10
-- Commit: `59453d2cbfdab5a31b638cc3b67c34f213937b28` (nessuna modifica non committata)
+- Commit: `df5534b6441e4b7617b957a285143b221d511fbc` (nessuna modifica non committata)
 - Predizioni: l'ultimo run su ALL di ogni sistema in `results/` (elenco in fondo).
 - Un errore è una risposta che non è fra le chiavi gold dell'istanza (D-026). Le
   monosemiche non si possono sbagliare; le istanze senza risposta sono contate a parte.
@@ -21,6 +21,31 @@ La v2 sbaglia 1.106 istanze e ne lascia 4 senza risposta: 1.110 su 7.253.
 | Ciclo tagliato, risposta veloce | 63 | 45 | 71,4 |
 | Ciclo tagliato o non valido, prompt senza indizi | 87 | 38 | 43,7 |
 | Senza risposta | 4 | 4 | 100,0 |
+
+## Cosa fa il ciclo ReAct alla risposta veloce
+
+La risposta veloce è il prompt diretto con il ragionamento spento: per ogni istanza
+è identica alla risposta del run `llm-direct-minimal` (verificato). Per le
+2.830 istanze che il router manda nel ciclo, risposta veloce contro finale.
+Una risposta veloce non valida (non è un numero di senso) manda sempre nel ciclo, e lì
+anche il prompt spento non ha risposta.
+
+| Risposta veloce → risposta finale | Istanze | % del ciclo |
+|---|---|---|
+| giusta → giusta | 1.781 | 62,9 |
+| giusta → sbagliata (il ciclo la rovina) | 165 | 5,8 |
+| sbagliata → giusta (il ciclo la corregge) | 323 | 11,4 |
+| sbagliata → sbagliata | 540 | 19,1 |
+| non valida → giusta | 16 | 0,6 |
+| non valida → sbagliata | 5 | 0,2 |
+
+Nel ciclo la risposta veloce è giusta in 1.946 istanze (68,8%), la risposta finale in 2.120 (74,9%): il ciclo corregge
+323 risposte sbagliate, ne rovina 165 giuste e risponde giusto a 16 delle 21 senza risposta veloce valida:
+174 giuste in più.
+
+Su tutto ALL le istanze giuste solo per la v2 sono 355, di cui 339 dal ciclo, e quelle giuste solo per il prompt spento
+171, di cui 165 dal ciclo: sono i conteggi del test di McNemar in `docs/SIGNIFICANCE.md`. Fuori dal
+ciclo le differenze vengono da: ciclo tagliato o non valido, prompt senza indizi (22).
 
 ## Quanto è vicino in WordNet il senso sbagliato
 
