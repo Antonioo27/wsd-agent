@@ -39,7 +39,7 @@ Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'
 - [x] Ablation sui tool (D-025: nessun tool da solo indispensabile; conta di più `semcor_examples`)
 - [x] Breakdown per PoS e polisemia; costi (D-022, D-023: `docs/BREAKDOWN.md`)
 - [x] Test di significatività (D-026: `docs/SIGNIFICANCE.md`)
-- [ ] Error analysis qualitativa
+- [x] Error analysis qualitativa
 
 ## Fase 5 — Report
 - [ ] Struttura della relazione
