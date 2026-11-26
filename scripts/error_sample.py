@@ -1,20 +1,15 @@
-"""Sample of errors of agent v2 on ALL for the qualitative analysis (D-027, part 2).
+"""Sample of errors of agent v2 on ALL (D-027).
 
 Draws a stratified random sample of the wrong answers of the latest v2 run on
 ALL (fixed seed) and writes one card per error to docs/ERROR_CARDS.md: the
 sentence as the model saw it, the candidate senses with their glosses, the
 gold and the chosen sense, the fast answer and the router votes, every tool
-call of the ReAct loop with its output, and the WordNet relation of part 1.
-
-It also writes docs/error_annotations.csv with one row per error and empty
-"category" and "note" columns, to be filled by hand. An existing CSV is never
-overwritten: it holds the annotations.
+call of the ReAct loop with its output, and the WordNet relation.
 
 Usage:
     uv run python scripts/error_sample.py
 """
 
-import csv
 import json
 
 from wsd_agent.corpus import load_corpus
@@ -25,7 +20,6 @@ from wsd_agent.wordnet import candidates, load_wordnet
 
 ALL_DIR = REPO_ROOT / "data/WSD_Evaluation_Framework/Evaluation_Datasets/ALL"
 CARDS = REPO_ROOT / "docs/ERROR_CARDS.md"
-ANNOTATIONS = REPO_ROOT / "docs/error_annotations.csv"
 SYSTEM = "agent-v2-react-high"
 SEED = 27  # D-027
 SIZES = {"accepted": 20, "loop": 30, "fallback": 10}
@@ -34,8 +28,6 @@ STRATUM_NAMES = {
     "loop": "ciclo ReAct, risposta data",
     "fallback": "ripiego dopo un ciclo tagliato o non valido",
 }
-CSV_FIELDS = ["instance_id", "stratum", "lemma", "pos", "gold", "predicted",
-              "relation", "category", "note"]
 
 
 def _sentence(instance) -> str:
@@ -77,7 +69,6 @@ def main() -> None:
         "# Schede degli errori dell'agente v2 (campione)",
         "",
         "Documento generato da `uv run python scripts/error_sample.py`: non modificarlo a mano.",
-        "Le annotazioni vanno in `docs/error_annotations.csv` (D-027).",
         "",
         f"- Commit: `{git['git_commit']}` ({status})",
         f"- Run: `{run['run_dir'].name}`",
@@ -88,7 +79,6 @@ def main() -> None:
         "  ai tool del ciclo ReAct con il loro output.",
         "",
     ]
-    rows = []
     number = 0
     for stratum in STRATA:
         name = STRATUM_NAMES[stratum]
@@ -123,24 +113,9 @@ def main() -> None:
             if tools:
                 lines += ["", "Chiamate ai tool:", "", *tools]
             lines.append("")
-            rows.append({"instance_id": i, "stratum": stratum, "lemma": x.lemma,
-                         "pos": x.pos, "gold": " ".join(map(str, gold_numbers)),
-                         "predicted": chosen, "relation": rel, "category": "", "note": ""})
 
     CARDS.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"Written {CARDS} ({number} cards)")
-    if ANNOTATIONS.exists():
-        with open(ANNOTATIONS, encoding="utf-8", newline="") as f:
-            ids = [r["instance_id"] for r in csv.DictReader(f)]
-        if ids != [r["instance_id"] for r in rows]:
-            raise RuntimeError(f"{ANNOTATIONS} holds a different sample: not overwritten")
-        print(f"{ANNOTATIONS} already exists: kept")
-    else:
-        with open(ANNOTATIONS, "w", encoding="utf-8", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
-            writer.writeheader()
-            writer.writerows(rows)
-        print(f"Written {ANNOTATIONS}")
 
 
 if __name__ == "__main__":

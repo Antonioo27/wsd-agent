@@ -1,0 +1,173 @@
+% Chapter 4 - The system. One sentence per line, to keep diffs readable.
+\section{Il sistema}
+\label{sec:sistema}
+
+\subsection{Il modello}
+\label{sec:modello}
+
+Il modello è Gemma~4 26B (\texttt{gemma-4-26b-a4b-it}), usato attraverso il piano gratuito dell'API di Google AI Studio.
+La scelta è stata guidata dai limiti del piano gratuito: solo i modelli Gemma permettono 14.400 richieste al giorno, contro 500 o meno dei modelli Gemini, con al più 30 richieste e 16.000 token al minuto.
+Fra i due modelli Gemma, una prova sulle prime 50 istanze polisemiche dello sviluppo ha scartato il 31B: 123 richieste su 157 sono fallite per errori del server, e il modello ha risposto solo a 34 istanze, contro le 49 del 26B.
+Tutte le chiamate usano temperatura~0: in una prova ripetuta, le 46 risposte arrivate in entrambi i giri sono identiche.
+
+\paragraph{Il ragionamento interno.}
+Gemma~4 può \emph{ragionare} prima di rispondere: genera un testo che non compare nella risposta, e l'API ne riporta solo la lunghezza in token.
+L'API accetta due livelli: HIGH, il ragionamento acceso, e MINIMAL, il ragionamento spento.
+Il ragionamento conta fra i token in uscita, limitati a 4.096 per chiamata; quando il modello li esaurisce prima di rispondere la risposta è vuota, e nel seguito questo caso è chiamato \emph{taglio}.
+Su \emph{made} il prompt diretto con il ragionamento acceso viene tagliato dopo 4.093 token; con il ragionamento spento risponde con il senso~7, sbagliato.
+Su 50 istanze di prova le due modalità danno entrambe 38 risposte giuste, ma il ragionamento spento risponde a tutte (contro 46) e porta la latenza mediana da 10 a 0,7 secondi.
+Un campione così piccolo non basta per decidere, quindi il ragionamento è trattato come una variabile dell'esperimento.
+
+\subsection{Il prompt diretto}
+\label{sec:prompt-diretto}
+
+Il prompt diretto contiene la domanda, la frase con la parola da disambiguare fra parentesi quadre, il lemma con la PoS, i sensi candidati numerati con definizione ed esempi di WordNet, e la richiesta di rispondere con il solo numero del senso.
+Per \emph{made} è lungo 973 parole, un caso estremo: sullo sviluppo la mediana è di 172 parole.
+Le scelte di dettaglio sono quattro:
+\begin{itemize}
+  \item i sensi sono nell'ordine di WordNet, che segue la frequenza;
+  \item le istanze con un solo candidato hanno risposta senza chiamare il modello;
+  \item la risposta è testo libero letto dal codice, perché con Gemma la risposta in JSON con uno schema ha sempre dato errore~500;
+  \item una risposta non valida non viene sostituita: l'istanza resta senza risposta, così precisione e recall misurano solo il modello.
+\end{itemize}
+Una risposta non valida può essere informativa: in \en{``they [line] the pockets of political insiders''} il dataset annota \emph{line} come nome, ma la parola è un verbo, e il modello lo fa notare invece di scegliere un senso.
+
+Il testo del prompt non è stato modificato dopo aver visto i risultati, e l'agente ne riprende il testo.
+Così i confronti restano alla pari; inoltre lo sviluppo ha troppe poche istanze per scegliere fra varianti che differiscono di uno o due punti, e ogni variante richiederebbe di rifare tutti i run.
+I risultati dei sistemi LLM sono quindi probabilmente un limite inferiore di ciò che il modello può fare.
+
+\subsection{I tool}
+\label{sec:tool}
+
+I tool sono cinque, tutti locali, deterministici e gratuiti (Tabella~\ref{tab:tool}).
+Restituiscono testo compatto, con una riga per senso numerata come nel prompt: il formato JSON è stato scartato perché più lungo e meno leggibile per il modello.
+I tool sono legati all'istanza: il modello passa al più il numero di un senso, mentre frase e lemma arrivano dallo stato del grafo.
+Un argomento non valido non interrompe l'esecuzione ma diventa un messaggio per il modello.
+Sono stati scartati come tool il Naive Bayes, che si sovrappone alla frequenza e agli esempi di SemCor, e la sola similarità con Sentence-BERT, che sullo sviluppo fa fra 40,0 e 44,0 di F1, contro 55,2 del primo senso.
+
+\begin{table}[htb]
+\centering
+\small
+\caption{I cinque tool. Gli ultimi due ricevono dal modello il numero di un senso.}
+\label{tab:tool}
+\begin{tabular}{l>{\raggedright\arraybackslash}p{7.5cm}l}
+\toprule
+Tool & Cosa restituisce & Origine \\
+\midrule
+\texttt{sense\_frequency} & quante volte SemCor annota il lemma con ogni senso & Sez.~\ref{sec:baseline-frequenza} \\
+\texttt{lesk\_overlap} & le parole che la frase ha in comune con definizione ed esempi di ogni senso & Sez.~\ref{sec:simplified-lesk} \\
+\texttt{lesk\_emb\_scores} & il punteggio del Lesk esteso con embeddings, con le sue due componenti & Sez.~\ref{sec:lesk-emb} \\
+\texttt{semcor\_examples} & fino a due frasi di SemCor annotate con il senso dato & Sez.~\ref{sec:semcor} \\
+\texttt{related\_senses} & sinonimi, iperonimi e fino a cinque iponimi del senso dato & Sez.~\ref{sec:wordnet} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Il grafo e il router}
+\label{sec:grafo}
+
+In LangGraph un grafo lavora su uno \emph{stato} condiviso, un dizionario con campi fissati.
+Un \emph{nodo} è una funzione Python che riceve lo stato e restituisce i campi da aggiornare; un \emph{arco condizionale} chiama una funzione che legge lo stato e sceglie il nodo successivo.
+Ogni esecuzione disambigua una sola istanza, come il prompt diretto.
+
+L'agente è \emph{ibrido}: dà una risposta veloce a tutte le istanze e approfondisce con i tool solo quelle dubbie, così sulle istanze facili spende una sola richiesta.
+Per riconoscere le istanze dubbie, la risposta veloce viene confrontata con due voti calcolati senza LLM: il senso più frequente in SemCor (voto \emph{MFS}) e il senso migliore del Lesk esteso con embeddings (voto \emph{\mbox{Lesk+emb}}).
+Sulle 429 istanze polisemiche dello sviluppo, nelle 200 in cui i tre coincidono la risposta veloce è giusta nell'89\% dei casi, nelle altre 229 solo nel 64\%.
+L'accordo è quindi una buona misura di fiducia.
+Le istanze in disaccordo hanno però un rischio: l'approfondimento può correggere al più 83 risposte veloci sbagliate, ma può guastarne 146 giuste.
+Per questo il prompt dell'approfondimento presenta i tool come strumenti per verificare ipotesi, non come voti da seguire.
+
+La Figura~\ref{fig:grafo} mostra il grafo.
+\begin{itemize}
+  \item \texttt{prepare} calcola i candidati e, se il candidato è uno solo, chiude l'esecuzione; altrimenti calcola in locale gli output dei tool.
+  \item \texttt{fast\_answer} chiede la risposta veloce con il prompt diretto e il ragionamento spento: è la stessa richiesta del prompt diretto spento, quindi arriva dalla cache.
+  \item Il \emph{router} non è un nodo ma la funzione dell'arco condizionale dopo \texttt{fast\_answer}: sceglie \texttt{accept} se la risposta veloce, il voto MFS e il voto \mbox{Lesk+emb} coincidono, e il ciclo ReAct in tutti gli altri casi, compresi un voto MFS mancante o una risposta veloce non valida.
+  La regola è semplice e senza soglie, per limitare il rischio di adattarla ai dati dello sviluppo.
+  \item \texttt{agent} e \texttt{tools} formano il ciclo ReAct (Sezione~\ref{sec:react}); \texttt{validate} legge la risposta del ciclo e \texttt{no\_evidence} è il ripiego.
+\end{itemize}
+Su \emph{made} i tre sensi sono tutti diversi (7, 1 e~2), quindi l'istanza va nel ciclo.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=5mm and 16mm,
+  box/.style={draw, rounded corners, font=\small\ttfamily, minimum width=24mm, minimum height=6.5mm},
+  llm/.style={box, fill=black!10},
+  cond/.style={draw, diamond, aspect=2.4, font=\small, inner sep=1pt, minimum width=24mm},
+  term/.style={draw, rounded corners=3.5mm, font=\scriptsize, minimum width=14mm, minimum height=6.5mm},
+  arr/.style={-{Stealth[length=2mm]}},
+  lab/.style={font=\scriptsize, align=center}]
+\node[term] (start) {START};
+\node[box, below=of start] (prepare) {prepare};
+\node[llm, below=of prepare] (fast) {fast\_answer};
+\node[cond, below=of fast] (router) {router};
+\node[llm, below=7mm of router] (agent) {agent};
+\node[box, right=of agent] (tools) {tools};
+\node[box, below=9mm of agent] (validate) {validate};
+\node[llm, below=9mm of validate] (noev) {no\_evidence};
+\node[box, left=of router] (accept) {accept};
+\node[term, below=7mm of noev] (end) {END};
+\draw[arr] (start) -- (prepare);
+\draw[arr] (prepare) -- node[lab, left] {più candidati} (fast);
+\draw[arr] (fast) -- (router);
+\draw[arr] (router) -- node[lab, above] {accordo} (accept);
+\draw[arr] (router) -- node[lab, left] {disaccordo} (agent);
+\draw[arr] (agent.north east) to[bend left=25] node[lab, above] {chiamate ai tool} (tools.north west);
+\draw[arr] (tools.south west) to[bend left=25] node[lab, below] {risultati} (agent.south east);
+\draw[arr] (agent) -- node[lab, left] {risposta, oppure\\4 chiamate fatte} (validate);
+\draw[arr] (validate) -- node[lab, left] {taglio, risposta non\\valida o errore} (noev);
+\draw[arr] (validate.east) -- node[lab, above] {senso valido} ++(30mm,0) |- (end.east);
+\draw[arr] (noev) -- node[lab, left] {risposta, oppure\\risposta veloce} (end);
+\draw[arr] (accept) |- (end.west);
+\draw[arr] (prepare.east) -- node[lab, above] {un solo candidato} ++(62mm,0) |- (end.east);
+\end{tikzpicture}
+\caption{Il grafo dell'agente.
+I nodi grigi chiamano il modello; gli altri lavorano in locale.
+Il router è la funzione dell'arco condizionale dopo \texttt{fast\_answer}; il ciclo fra \texttt{agent} e \texttt{tools} si ripete finché il modello risponde o ha fatto quattro chiamate.}
+\label{fig:grafo}
+\end{figure}
+
+\subsection{Il ciclo ReAct}
+\label{sec:react}
+
+Nel ciclo è il modello a scegliere i tool: ragiona, chiama un tool, legge il risultato e decide se chiamarne un altro o rispondere.
+Il modello restituisce il nome del tool e gli argomenti in un formato strutturato, e lo stato contiene la conversazione fra il modello e i tool.
+Il prompt è il prompt diretto seguito da una riga di descrizione per ogni tool, dall'avvertenza che i tool sono imperfetti e vanno usati per verificare ipotesi, e dal suggerimento di confrontare i sensi in dubbio con \texttt{semcor\_examples} o \texttt{related\_senses}.
+
+È stata scartata l'alternativa di mettere gli output di tutti i tool in un unico prompt, con una sola chiamata al modello.
+Provata sullo sviluppo, quella chiamata unica veniva tagliata in 55 casi su 229, contro 17 del prompt diretto acceso sulle stesse istanze: tutti gli indizi insieme allungano il ragionamento invece di accorciarlo.
+Nel ciclo, invece, il ragionamento si distribuisce su più giri, ognuno con il proprio limite di token.
+
+Il ciclo segue quattro regole.
+\begin{itemize}
+  \item \emph{Al primo giro il modello deve chiamare almeno un tool}, scelto da lui: in una prova preliminare, libero fin dall'inizio, aveva risposto senza chiamarne nessuno.
+  \item \emph{Al più quattro chiamate.} Dopo la quarta il modello riceve un messaggio che chiede la risposta e nessun tool: la modalità dell'API che vieta i tool è stata ignorata da Gemma nelle prove.
+  \item \emph{Il ragionamento è acceso} in tutti i giri.
+  \item \emph{Un errore di un tool torna al modello come messaggio}, e il modello può correggersi.
+\end{itemize}
+
+\paragraph{La catena di ripiego.}
+Se il ciclo viene tagliato, dà una risposta non valida o incontra un errore dell'API, il nodo \texttt{no\_evidence} pone il prompt diretto con il ragionamento acceso; se anche questo non dà una risposta valida, l'istanza riceve la risposta veloce (\emph{fallback}).
+La catena è stata scelta sui 55 casi dello sviluppo in cui la chiamata unica veniva tagliata: la sola risposta veloce ne indovina 26, il prompt diretto acceso seguito dalla risposta veloce 32.
+Alzare il limite dei token non serve: con il massimo dell'API, 32.768 token, 24 casi su 27 vengono tagliati di nuovo, dopo circa 12 minuti ciascuno.
+
+\paragraph{L'istanza \emph{made}.}
+Il ciclo chiama \texttt{lesk\_overlap}, poi \texttt{lesk\_emb\_scores}, che premia il senso~2, poi \texttt{semcor\_examples} sul senso~16 e sul senso~7.
+Gli esempi del senso~16 sono \en{``make commitments to Christ''} e \en{``made two contributions''}: \emph{make} seguito da un nome d'azione, come \emph{assertion}.
+Il modello risponde con il senso~16, quello giusto.
+Il ragionamento è distribuito sui giri (570, 235, 40 e 3.175 token, 4.020 in tutto), e ogni giro resta sotto il limite di 4.096 token, che il prompt diretto acceso su questa istanza esaurisce.
+Il prezzo è nelle richieste: ogni giro rimanda tutta la conversazione, e i token in ingresso crescono da 1.872 a 5.201.
+
+\subsection{Riproducibilità}
+\label{sec:riproducibilita}
+
+Ogni risposta del modello è salvata in una cache su disco, con chiave l'impronta SHA-256 della richiesta completa: modello, parametri, prompt e, nel ciclo, la conversazione e i tool offerti.
+Gli errori non vengono salvati.
+Ne seguono tre conseguenze: la risposta veloce dell'agente arriva dalla cache del prompt diretto spento; ALL, unione dei cinque dataset, è stato valutato rigiocando la cache con zero richieste, perché il prompt non contiene l'identificativo dell'istanza; un rilancio costa solo le richieste mancanti.
+Le richieste passano da limitatori condivisi (30 al minuto e 15.000 token in ingresso ogni 60 secondi), con tentativi ripetuti dopo gli errori del server.
+Ogni run salva configurazione, versioni, commit, risposte, conversazioni e punteggio dello scorer.
+
+Un caso istruttivo: rilanciando un run, 8 prompt su 429 erano cambiati.
+NLTK tiene le relazioni di un synset in un insieme (\texttt{set}) di Python, il cui ordine cambia a ogni avvio dell'interprete, e così cambiava l'ordine degli iperonimi nel prompt.
+Ora \texttt{related\_senses} li ordina per nome del synset; con tre valori diversi del seme degli hash i prompt sono identici.
+Il caso mostra anche quanto il modello sia sensibile al prompt: per l'istanza \emph{ownership} un ordine degli iperonimi faceva tagliare il ragionamento, l'altro dava la risposta giusta.

@@ -1,4 +1,4 @@
-"""Automatic part of the error analysis on ALL, written to docs/ERRORS.md.
+"""Automatic error analysis on ALL, written to docs/ERRORS.md.
 
 See docs/DECISIONS.md, D-027. Nothing is run again: the predictions come from
 the most recent run on ALL of each system in results/. For every wrong answer:
@@ -13,17 +13,12 @@ answer (the direct prompt with thinking off, checked against the
 llm-direct-minimal run) with the final answer: how often the loop corrects it
 and how often it spoils it.
 
-It also counts the categories of the annotated sample of v2 errors
-(docs/error_annotations.csv, from scripts/error_sample.py), with an estimate
-for all the errors of v2 that weighs each stratum by its size.
-
 Usage:
     uv run python scripts/error_analysis.py
     uv run python scripts/error_analysis.py --output docs/ERRORS.md
 """
 
 import argparse
-import csv
 import json
 from collections import Counter
 from datetime import date
@@ -32,14 +27,11 @@ from pathlib import Path
 from wsd_agent.baselines import SemCorMFS
 from wsd_agent.corpus import load_corpus
 from wsd_agent.errors import (
-    CATEGORIES,
     RELATIONS,
-    STRATA,
     chance_relations,
     error_relation,
     mean_shares,
     shares,
-    stratified_shares,
 )
 from wsd_agent.gold import load_gold
 from wsd_agent.predictions import REPO_ROOT, git_state, latest_run
@@ -48,7 +40,6 @@ from wsd_agent.wordnet import candidates, load_wordnet
 FRAMEWORK = REPO_ROOT / "data/WSD_Evaluation_Framework"
 ALL_DIR = FRAMEWORK / "Evaluation_Datasets/ALL"
 SEMCOR_DIR = FRAMEWORK / "Training_Corpora/SemCor"
-ANNOTATIONS = REPO_ROOT / "docs/error_annotations.csv"
 
 SYSTEMS = {
     "mfs-semcor": "MFS su SemCor",
@@ -79,39 +70,6 @@ ROUTE_NAMES = {
     "no-answer": "Senza risposta",
 }
 TOP_LEMMAS = 15
-STRATUM_NAMES = {"accepted": "Accettate", "loop": "Ciclo ReAct", "fallback": "Ripiego"}
-CATEGORY_NAMES = {
-    "fine-grained": ("Grana fine",
-                     "anche la risposta si regge: un annotatore potrebbe esitare fra i due sensi"),
-    "questionable-gold": ("Gold discutibile", "la risposta è giusta almeno quanto il gold"),
-    "insufficient-context": ("Contesto insufficiente",
-                             "per decidere serve il resto del documento, che il modello non vede"),
-    "misleading-tool": ("Tool fuorviante",
-                        "un tool ha spinto verso un senso chiaramente peggiore del gold"),
-    "frequency-bias": ("Senso frequente",
-                       "il contesto indica il gold, ma viene scelto il senso più frequente"),
-    "dataset-error": ("Errore del dataset", "il gold è palesemente sbagliato"),
-    "model-error": ("Errore del modello",
-                    "contesto sufficiente e nessun tool responsabile, ma la scelta è sbagliata"),
-}
-
-
-def _annotations(main_errors: set[str], raw_routes: dict[str, str]) -> dict[str, list[str]]:
-    """Categories of the annotated sample by stratum, checked against the v2 run."""
-    stratum_of = {route: s for s, routes in STRATA.items() for route in routes}
-    with open(ANNOTATIONS, encoding="utf-8", newline="") as f:
-        rows = list(csv.DictReader(f))
-    by_stratum: dict[str, list[str]] = {s: [] for s in STRATA}
-    for r in rows:
-        i = r["instance_id"]
-        if i not in main_errors:
-            raise RuntimeError(f"{ANNOTATIONS.name}: {i} is not an error of the v2 run")
-        if r["stratum"] != stratum_of.get(raw_routes[i]):
-            raise RuntimeError(f"{ANNOTATIONS.name}: {i} is not in stratum {r['stratum']}")
-        if r["category"] not in CATEGORIES:
-            raise RuntimeError(f"{ANNOTATIONS.name}: {i} has category {r['category']!r}")
-        by_stratum[r["stratum"]].append(r["category"])
-    return by_stratum
 
 
 def _pct(x: float) -> str:
@@ -224,24 +182,6 @@ def main() -> None:
     in_loop = set(loop)
     outside = Counter(raw_routes[i] for i in only_v2 + only_minimal if i not in in_loop)
 
-    # Categories of the annotated sample, and their estimated share of all the v2 errors.
-    sample = _annotations(main_wrong, raw_routes)
-    population = {s: sum(raw_routes[i] in routes for i in main_errors)
-                  for s, routes in STRATA.items()}
-    if sum(population.values()) != len(main_errors):
-        raise RuntimeError("the strata do not cover the errors of v2")
-    estimate = stratified_shares(sample, population, CATEGORIES)
-    n_sample = sum(len(v) for v in sample.values())
-    category_rows = []
-    for c in CATEGORIES:
-        counts = [sample[s].count(c) for s in STRATA]
-        category_rows.append(
-            f"| {CATEGORY_NAMES[c][0]} | " + " | ".join(map(str, counts))
-            + f" | {sum(counts)} | {_pct(estimate[c])} |")
-    category_rows.append(
-        "| **Totale** | " + " | ".join(str(len(sample[s])) for s in STRATA)
-        + f" | {n_sample} | 100,0 |")
-
     # Closeness in WordNet, per system on nouns and verbs.
     system_rows, chance_rows = [], []
     for s, name in SYSTEMS.items():
@@ -299,10 +239,11 @@ def main() -> None:
               if git["git_dirty"] else "nessuna modifica non committata")
     names = list(RELATION_NAMES.values())
     lines = [
-        "# Error analysis su ALL: parte automatica",
+        "# Error analysis su ALL",
         "",
         "Documento generato da `uv run python scripts/error_analysis.py`: non modificarlo a mano,",
         "rilancia lo script. Nessun sistema viene rieseguito e nessuna richiesta va all'API.",
+        "Un campione di 60 schede di errore grezze è salvato in `docs/ERROR_CARDS.md`.",
         "",
         f"- Data: {date.today().isoformat()}",
         f"- Commit: `{git['git_commit']}` ({status})",
@@ -392,28 +333,6 @@ def main() -> None:
         "| Lemma | PoS | Sensi candidati | Istanze in ALL | Errori della v2 |",
         "|---|---|---|---|---|",
         *lemma_rows,
-        "",
-        "## Campione annotato degli errori della v2 (parte qualitativa)",
-        "",
-        (f"{n_sample} errori della v2 estratti a caso per strada (D-027), letti uno per uno: "
-         "le schede sono in"),
-        "`docs/ERROR_CARDS.md`, la categoria e la motivazione di ogni errore in",
-        "`docs/error_annotations.csv`. Una sola categoria principale per errore:",
-        "",
-        *(f"- **{name}**: {desc}{'.' if k == len(CATEGORY_NAMES) - 1 else ';'}"
-          for k, (name, desc) in enumerate(CATEGORY_NAMES.values())),
-        "",
-        "Gli strati sono campionati con frazioni diverse: "
-        + ", ".join(f"{len(sample[s])} errori su {_int(population[s])} ({STRATUM_NAMES[s][0].lower() + STRATUM_NAMES[s][1:]})"
-                    for s in STRATA) + ".",
-        "La stima su tutti gli errori pesa ogni strato con la sua quota di errori: per la categoria c,",
-        "somma sugli strati s di (errori in s / errori totali) × (quota di c nel campione di s).",
-        "Con 60 errori la stima è grossolana: serve a vedere l'ordine di grandezza.",
-        "",
-        "| Categoria | " + " | ".join(STRATUM_NAMES[s] for s in STRATA)
-        + " | Campione | Stima su tutti gli errori (%) |",
-        "|---|" + "---|" * (len(STRATA) + 2),
-        *category_rows,
         "",
         "## Run usati",
         "",

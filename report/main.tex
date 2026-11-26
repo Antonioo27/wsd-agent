@@ -1,0 +1,116 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[english,italian]{babel}  % italian is the main language
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage[hidelinks]{hyperref}
+\usepackage{listings}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% Chart colors: three categorical slots validated for colour blindness,
+% a gray for context bars, two shades of blue for parts of one whole
+\definecolor{serie1}{HTML}{2A78D6}    % blue: agent v2
+\definecolor{serie2}{HTML}{EB6834}    % orange
+\definecolor{serie3}{HTML}{1BAF7A}    % aqua
+\definecolor{contesto}{HTML}{C3C2B7}  % gray: context, axis lines
+\definecolor{griglia}{HTML}{E1E0D9}   % gridlines
+\definecolor{bluchiaro}{HTML}{86B6EF}
+\definecolor{bluscuro}{HTML}{184F95}
+\pgfplotsset{
+  grafico/.style={width=\textwidth, axis lines=left, axis line style={draw=contesto},
+    tick style={draw=none}, grid style={draw=griglia, line width=0.4pt},
+    tick label style={font=\footnotesize}, label style={font=\footnotesize},
+    legend style={draw=none, fill=none, font=\footnotesize}, legend cell align=left,
+    /pgf/number format/use comma, /pgf/number format/1000 sep={.}},
+  % value printed at the end of each bar, one decimal, comma
+  valori/.style={nodes near coords={\pgfmathprintnumber[fixed, fixed zerofill,
+    precision=1, use comma]{\pgfplotspointmeta}},
+    nodes near coords style={font=\scriptsize, text=black!75}}}
+
+% Prompts and tool outputs: long lines wrap after a visible arrow
+\lstset{basicstyle=\ttfamily\scriptsize, columns=fullflexible, keepspaces=true,
+  upquote=true, breaklines=true, breakatwhitespace=true, breakindent=1.5em,
+  postbreak=\mbox{$\hookrightarrow$\space}, escapeinside={(*@}{@*)}}
+
+% Lets TeX stretch spaces a bit more instead of overflowing the margin
+\setlength{\emergencystretch}{2em}
+
+% Table header on two lines, e.g. \colhead{Token di\\ragionamento}
+\newcommand{\colhead}[1]{\begin{tabular}[b]{@{}c@{}}#1\end{tabular}}
+
+% A WordNet sense key, e.g. \sensekey{make\%2:36:12::}
+\newcommand{\sensekey}[1]{\texttt{#1}}
+% English text (glosses, dataset sentences): English hyphenation
+\newcommand{\en}[1]{\foreignlanguage{english}{#1}}
+
+\title{Un agente LLM con LangGraph per la Word-Sense Disambiguation\\
+       all-words su WordNet~3.0}
+\author{Antonio Lombardi\\[2pt]
+  \small Natural Language Processing --- prof.\ Fabio Tamburini\\
+  \small Laurea magistrale in Informatica, Università di Bologna}
+\date{A.A.\ 2025/2026}
+
+\begin{document}
+\maketitle
+\setcounter{tocdepth}{1}  % only the sections in the table of contents
+\tableofcontents
+
+\input{capitoli/01-introduzione}
+\input{capitoli/02-task-e-dati}
+\input{capitoli/03-baseline}
+\input{capitoli/04-sistema}
+\input{capitoli/05-risultati}
+\input{capitoli/06-analisi}
+\input{capitoli/07-error-analysis}
+\input{capitoli/08-limiti}
+\input{capitoli/09-conclusioni}
+
+\begin{thebibliography}{9}
+\bibitem{raganato2017}
+A.~Raganato, J.~Camacho-Collados, R.~Navigli.
+\newblock Word Sense Disambiguation: A Unified Evaluation Framework
+          and Empirical Comparison.
+\newblock In \emph{Proceedings of EACL}, 2017.
+
+\bibitem{lesk1986}
+M.~Lesk.
+\newblock Automatic Sense Disambiguation Using Machine Readable Dictionaries:
+          How to Tell a Pine Cone from an Ice Cream Cone.
+\newblock In \emph{Proceedings of the 5th Annual Conference on Systems Documentation},
+          pp.~24--26, 1986.
+
+\bibitem{banerjee2003}
+S.~Banerjee, T.~Pedersen.
+\newblock Extended Gloss Overlap as a Measure of Semantic Relatedness.
+\newblock In \emph{Proceedings of the 18th International Joint Conference
+          on Artificial Intelligence}, pp.~805--810, 2003.
+
+\bibitem{basile2014}
+P.~Basile, A.~Caputo, G.~Semeraro.
+\newblock An Enhanced Lesk Word Sense Disambiguation Algorithm through
+          a Distributional Semantic Model.
+\newblock In \emph{Proceedings of COLING 2014}, pp.~1591--1600, 2014.
+
+\bibitem{zhong2010}
+Z.~Zhong, H.~T.~Ng.
+\newblock It Makes Sense: A Wide-Coverage Word Sense Disambiguation System
+          for Free Text.
+\newblock In \emph{Proceedings of the ACL System Demonstrations}, pp.~78--83, 2010.
+
+\bibitem{iacobacci2016}
+I.~Iacobacci, M.~T.~Pilehvar, R.~Navigli.
+\newblock Embeddings for Word Sense Disambiguation: An Evaluation Study.
+\newblock In \emph{Proceedings of ACL}, pp.~897--907, 2016.
+
+\bibitem{melamud2016}
+O.~Melamud, J.~Goldberger, I.~Dagan.
+\newblock context2vec: Learning Generic Context Embedding with Bidirectional LSTM.
+\newblock In \emph{Proceedings of CoNLL}, 2016.
+\end{thebibliography}
+\end{document}

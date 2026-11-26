@@ -13,12 +13,15 @@ from wsd_agent.agent import (
     LAST_TURN,
     MAX_TOOL_CALLS,
     TOOL_NAMES,
+    V3_TOOL_NAMES,
     HybridAgent,
     ReActAgent,
     agent_instructions,
     build_agent_prompt,
     build_deepen_prompt,
+    build_v3_prompt,
     gather_evidence,
+    v3_instructions,
 )
 from wsd_agent.corpus import load_corpus
 from wsd_agent.direct_prompt import build_prompt
@@ -267,3 +270,37 @@ def test_ablated_loop_gives_the_model_only_the_other_tools(tools, by_id):
     assert chat.bound_tools == [kept, kept]  # first turn and next turns
     assert "semcor_examples" not in state["messages"][0].text
     assert (state["route"], state["final_answer"]) == ("agent", 1)
+
+
+def test_v3_prompt_includes_surrounding_sentences_and_v3_instructions(tools, by_id):
+    note = by_id["d000.s006.t000"]
+    lines = build_v3_prompt(note, tools.senses(note), tools.surrounding_sentences(note)).splitlines()
+    assert lines[1].startswith("Previous sentence: ")
+    assert lines[2].startswith("Sentence: You did not [note] that the homeless people")
+    assert lines[3].startswith("Next sentence: ")
+    text = "\n".join(lines)
+    assert "lesk_emb_similarity" in text
+    assert "lesk_emb_scores" not in text
+    assert "low frequency or no SemCor examples" in text
+    assert v3_instructions(["lesk_emb_similarity"])
+
+
+def test_v3_react_loop_uses_similarity_only_and_keeps_direct_fallback(tools, by_id):
+    note = by_id["d000.s006.t000"]
+    chat = ScriptedChat(responses=[call("lesk_emb_similarity", 1), AIMessage("1")])
+    deep = StubLLM("3")
+    state = ReActAgent(tools, StubLLM("2"), deep, chat, version=3).run(note)
+    assert (state["route"], state["agent_status"], state["final_answer"]) == ("agent", "answered", 1)
+    assert chat.bound_tools == [list(V3_TOOL_NAMES), list(V3_TOOL_NAMES)]
+    assert "Previous sentence:" in state["messages"][0].text
+    tool_msg = next(m for m in state["messages"] if isinstance(m, ToolMessage))
+    assert "frequency" not in tool_msg.content.lower()
+    assert deep.prompts == []
+
+    cut = AIMessage("", response_metadata={"finish_reason": "MAX_TOKENS"})
+    deep_cut = StubLLM("3")
+    state_cut = ReActAgent(
+        tools, StubLLM("2"), deep_cut, ScriptedChat(responses=[call("lesk_overlap", 1), cut]), version=3
+    ).run(note)
+    assert (state_cut["route"], state_cut["final_answer"]) == ("no-evidence", 3)
+    assert deep_cut.prompts == [build_prompt(note, tools.senses(note))]

@@ -1,0 +1,25 @@
+% Chapter 8 - Limitations. One sentence per line, to keep diffs readable.
+\section{Limiti}
+\label{sec:limiti}
+
+\begin{itemize}
+  \item \emph{Un solo modello e un solo run.}
+  Tutti i sistemi LLM usano Gemma~4 26B, con un solo run per dataset: la variabilità fra run non è misurata, e piccole differenze nel prompt possono cambiare alcune risposte (Sezione~\ref{sec:riproducibilita}).
+  \item \emph{Prompt non ottimizzato.}
+  I numeri dei sistemi LLM sono probabilmente un limite inferiore di ciò che il modello può fare.
+  \item \emph{Tagli del ragionamento.}
+  Il prompt acceso perde 514 istanze su ALL; l'agente le recupera con la catena di ripiego, e alzare il limite dei token non aiuta.
+  \item \emph{Possibile contaminazione.}
+  I dataset sono pubblici da anni e il modello potrebbe averli visti durante l'addestramento, cosa che non si può verificare.
+  Il problema non tocca il confronto fra i sistemi LLM, che usano lo stesso modello, ma tocca quello con le baseline e con il paper.
+  \item \emph{Confronto con la letteratura.}
+  I soli sistemi di letteratura riportati sono quelli del paper del 2017, supervisionati su SemCor: il distacco va letto rispetto a loro, non allo stato dell'arte attuale.
+  \item \emph{Potenza statistica.}
+  Le differenze dell'ablation sono di decine di risposte: il test non le trova significative, ma non può escluderle.
+  L'ablation è fatta su un solo dataset e non misura le interazioni fra i tool.
+  \item \emph{Contesto.}
+  Il modello vede solo la frase dell'istanza; nel campione 4 errori su 60 dipendono dal resto del documento.
+  \item \emph{Analisi degli errori.}
+  Il ragionamento non è registrato, il campione è di 60 errori e le categorie sono riviste da una sola persona: le quote danno solo l'ordine di grandezza.
+  \item \emph{ALL contiene lo sviluppo}, il 6,3\% delle istanze; per questo i risultati sono riportati anche per dataset.
+\end{itemize}

@@ -1,0 +1,64 @@
+% Chapter 1 - Introduction. One sentence per line, to keep diffs readable.
+\section{Introduzione}
+\label{sec:introduzione}
+
+\subsection{Il problema}
+\label{sec:intro-problema}
+
+Molte parole hanno più di un significato.
+Secondo WordNet~3.0 il verbo inglese \emph{make} ne ha 49, fra cui \en{``create or manufacture a man-made product''} e \en{``perform or carry out''}.
+La \emph{Word-Sense Disambiguation} (WSD, disambiguazione del senso delle parole) è il compito di assegnare a una parola in contesto il suo senso corretto, scelto da un inventario fissato in anticipo.
+Qui l'inventario è WordNet~3.0, una base di dati lessicale dell'inglese che raggruppa le parole in \emph{synset}, cioè insiemi di sinonimi che esprimono uno stesso concetto.
+Ogni synset ha una definizione, detta \emph{gloss}, e spesso qualche esempio d'uso.
+Un senso di una parola è la coppia formata dalla parola e da uno dei suoi synset, ed è identificato da una \emph{sense key}, per esempio \sensekey{make\%2:36:12::}.
+
+La WSD è affrontata nella forma \emph{all-words} a grana fine.
+\emph{All-words} vuol dire che si disambiguano tutte le parole annotate di un testo: nomi, verbi, aggettivi e avverbi.
+Ogni parola da disambiguare si chiama \emph{istanza}, e il dataset ne fornisce il lemma (\emph{make} per \emph{made}) e la parte del discorso (PoS).
+\emph{A grana fine} vuol dire che si usano i sensi di WordNet così come sono, senza raggrupparli: due candidati possono quindi essere molto vicini.
+
+Un esempio dal dataset SemEval-2007 mostra la difficoltà:
+\begin{quote}
+\en{Your research stopped when a convenient assertion could be [made].}
+\end{quote}
+Le parentesi quadre indicano l'istanza: il verbo \emph{make}, con 49 sensi candidati.
+L'annotazione di riferimento, detta \emph{gold standard}, indica il senso~16, \en{``perform or carry out''}.
+Il senso più frequente in SemCor, un corpus annotato con i sensi di WordNet, è invece il senso~1, \en{``engage in''}.
+Il senso~7, \en{``make, formulate, or derive in the mind''}, è vicino al 16, perché anche un'asserzione si formula.
+Questa istanza, chiamata \emph{made}, accompagna il resto della relazione.
+
+\subsection{L'approccio}
+\label{sec:intro-approccio}
+
+I grandi modelli linguistici (\emph{Large Language Model}, LLM) possono svolgere la WSD senza essere addestrati sul compito, con un \emph{prompt}: la frase con l'istanza fra parentesi quadre, l'elenco numerato dei sensi candidati e la richiesta del numero del senso giusto.
+Questo sistema è chiamato \emph{prompt diretto}.
+
+In questo progetto è stato costruito invece un \emph{agente}, cioè un sistema in cui il modello può usare dei \emph{tool}: funzioni esterne che il modello chiama e di cui legge il risultato prima di rispondere.
+I tool calcolano indizi da WordNet e da SemCor, e molti riprendono metodi classici della WSD: la frequenza dei sensi, le parole in comune fra frase e gloss come nell'algoritmo di Lesk, la similarità fra embeddings, frasi di esempio annotate e sensi collegati.
+L'idea è ancorare la scelta del modello a evidenze esplicite.
+
+L'agente è costruito con LangGraph, che descrive un'applicazione basata su LLM come un grafo: i nodi sono i passi dell'elaborazione, gli archi stabiliscono quale passo viene dopo e possono formare cicli.
+Il grafo è \emph{ibrido}.
+Dà prima una risposta veloce con il prompt diretto, poi un nodo detto \emph{router} la confronta con due voti calcolati senza LLM: il senso più frequente in SemCor e il senso migliore secondo un punteggio di Lesk con embeddings.
+Se i tre coincidono la risposta è accettata.
+Altrimenti l'istanza passa a un approfondimento in cui il modello sceglie da solo quali tool usare, in un ciclo detto ReAct (da \emph{reasoning} e \emph{acting}): ragiona, chiama un tool, ne legge il risultato e decide se chiamarne un altro, fino a quattro chiamate.
+Se il ciclo non dà una risposta valida, una catena di ripiego la fornisce comunque.
+Nel seguito questo sistema è chiamato semplicemente \emph{l'agente}.
+
+Il modello è Gemma~4 26B, usato attraverso l'API gratuita di Google AI Studio.
+Gemma~4 può produrre un ragionamento interno prima della risposta, e questa possibilità è trattata come una variabile dell'esperimento.
+Tutti i sistemi sono valutati sul \emph{WSD Unified Evaluation Framework} di Raganato, Camacho-Collados e Navigli~\cite{raganato2017}, che riunisce cinque dataset in inglese annotati con WordNet~3.0 e fornisce uno scorer ufficiale.
+
+\subsection{Le domande di ricerca}
+\label{sec:intro-domande}
+
+Il lavoro risponde a tre domande.
+\begin{enumerate}
+  \item L'agente disambigua meglio delle baseline classiche, cioè il primo senso di WordNet, il senso più frequente in SemCor, alcune varianti di Lesk e un classificatore Naive Bayes?
+  \item L'agente disambigua meglio dello stesso LLM interrogato con il prompt diretto, con il ragionamento spento e acceso?
+  Il modello è lo stesso, quindi il confronto isola il contributo dei tool e del grafo.
+  \item Quanto contribuisce ciascun tool?
+  La risposta viene da un'\emph{ablation}: si toglie un tool alla volta e si misura come cambia il risultato.
+\end{enumerate}
+La qualità è misurata con la F1 dello scorer ufficiale (Sezione~\ref{sec:metriche}), e ogni confronto è verificato con il test di McNemar.
+Infine viene studiato dove e perché l'agente sbaglia.

@@ -1,9 +1,8 @@
 # Schede degli errori dell'agente v2 (campione)
 
 Documento generato da `uv run python scripts/error_sample.py`: non modificarlo a mano.
-Le annotazioni vanno in `docs/error_annotations.csv` (D-027).
 
-- Commit: `75af1af673f0c39c159139bf7f5f5cc8732797d3` (nessuna modifica non committata)
+- Commit: `6f5be8712ca58dcebc7bb89b206f95bd2b81ce30` (**attenzione: c'erano modifiche non committate**)
 - Run: `2026-11-04_132928_agent-v2-react-high_ALL`
 - Campione casuale con seed 27, stratificato per strada: 20 su 313 accettata (risposta veloce = MFS = Lesk+emb), 30 su 710 ciclo ReAct, risposta data, 10 su 83 ripiego dopo un ciclo tagliato o non valido.
 - In ogni scheda: la frase come la vede il modello, con la parola fra parentesi quadre;

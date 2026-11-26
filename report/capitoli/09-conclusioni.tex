@@ -1,0 +1,26 @@
+% Chapter 9 - Conclusions. One sentence per line, to keep diffs readable.
+\section{Conclusioni}
+\label{sec:conclusioni}
+
+È stato costruito con LangGraph un agente LLM per la WSD all-words a grana fine su WordNet~3.0, con Gemma~4 26B e un grafo ibrido: una risposta veloce, un router che la confronta con due voti calcolati senza LLM e, in caso di disaccordo, un ciclo ReAct in cui il modello sceglie i tool, con una catena di ripiego.
+Le risposte alle tre domande di ricerca sono le seguenti.
+\begin{enumerate}
+  \item \textbf{Meglio delle baseline classiche?}
+  Sì: su ALL l'agente ha F1 84,7, contro 67,8 della baseline migliore e 69,6 del migliore sistema supervisionato del paper.
+  Gran parte del vantaggio viene però dal modello: anche il prompt diretto spento arriva a 82,3.
+  \item \textbf{Meglio dello stesso LLM con il prompt diretto?}
+  Sì, in modo significativo, sia con il ragionamento spento (+2,4 punti) sia acceso (+0,7).
+  Contro il prompt acceso il guadagno viene quasi tutto dalle istanze che questo lascia senza risposta per i tagli.
+  Il prezzo è nei token: l'agente ne manda in ingresso 13 volte quelli del prompt diretto.
+  \item \textbf{Quanto contribuisce ciascun tool?}
+  Nessun tool da solo è indispensabile; pesa di più \texttt{semcor\_examples}, mentre senza \texttt{lesk\_emb\_scores} il risultato non peggiora.
+  Senza un tool, il modello usa di più gli altri, soprattutto \texttt{related\_senses}.
+\end{enumerate}
+
+L'analisi aggiunge tre osservazioni.
+Il router accetta circa metà delle istanze polisemiche con l'89,4\% di risposte giuste e manda nell'approfondimento quelle difficili, così l'agente spende richieste solo dove servono.
+Il ciclo ReAct corregge 323 risposte veloci sbagliate ma ne rovina 165 giuste, nei casi letti di solito dopo il punteggio di \texttt{lesk\_emb\_scores}, che è per metà frequenza.
+Circa tre errori residui su quattro sono di grana fine o hanno un gold discutibile: a questo livello di F1 una parte degli errori misura i limiti dell'annotazione più che quelli del sistema.
+
+Gli sviluppi possibili seguono dai risultati: sostituire \texttt{lesk\_emb\_scores} con la sola similarità, dare al modello il resto del documento, ottimizzare il prompt sull'insieme di sviluppo e provare lo stesso grafo con altri modelli.
+Il codice, i run e i documenti generati sono nel repository del progetto, \url{https://github.com/Antonioo27/wsd-agent}.

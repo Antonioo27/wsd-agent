@@ -1,0 +1,126 @@
+% Chapter 5 - Results. One sentence per line, to keep diffs readable.
+\section{Risultati}
+\label{sec:risultati}
+
+Questa sezione risponde alle prime due domande di ricerca.
+I sistemi LLM sono tre: il prompt diretto con il ragionamento spento, il prompt diretto con il ragionamento acceso e l'agente, con il ragionamento acceso nel ciclo ReAct.
+Ogni sistema ha un solo run per dataset: con la temperatura a 0 e la cache, rilanciarlo dà le stesse risposte.
+
+\subsection{Il test di McNemar}
+\label{sec:mcnemar}
+
+Due sistemi valutati sulle stesse istanze si confrontano guardando solo le istanze \emph{discordi}: $b$ è il numero di istanze giuste solo per il sistema A, $c$ quello delle istanze giuste solo per B, $n = b + c$.
+Se i due sistemi si equivalgono, ogni istanza discorde va ad A o a B con probabilità $1/2$, come il lancio di una moneta, quindi $b$ segue una binomiale con $n$ prove e probabilità $1/2$.
+Il valore $p$ è la probabilità di uno sbilanciamento almeno grande quanto quello osservato, nelle due direzioni:
+\[
+p = \min\Bigl(1,\; 2 \cdot \sum_{j=0}^{\min(b,c)} \binom{n}{j} \frac{1}{2^n}\Bigr)
+\]
+dove il termine $\binom{n}{j}/2^n$ è la probabilità che esattamente $j$ istanze discordi vadano al sistema meno fortunato e il fattore~2 rende il test bilaterale.
+È la versione esatta del test, scelta perché in alcuni confronti le istanze discordi sono poche decine.
+Un'istanza senza risposta conta come sbagliata.
+Per esempio, nell'ablation (Sezione~\ref{sec:ablation}) l'agente completo e quello senza \texttt{semcor\_examples} hanno $b = 47$ e $c = 29$: se si equivalessero ci si aspetterebbero 38 istanze per parte, e uno scarto almeno così grande ha probabilità $p = 0{,}050$.
+
+Con più test cresce la probabilità che uno risulti significativo per caso, quindi dentro ogni famiglia di confronti si applica la correzione di Bonferroni: $p$ viene moltiplicato per il numero di test della famiglia.
+Le famiglie sono due: i due confronti fra l'agente e il prompt diretto su ALL ($\times 2$) e le quattro ablation ($\times 4$).
+Una differenza è significativa se il $p$ corretto è minore di 0,05.
+Il test non misura la variabilità fra run diversi, che qui non esiste: ogni sistema ha un solo run.
+
+\subsection{Risultati per dataset}
+\label{sec:risultati-dataset}
+
+La Tabella~\ref{tab:risultati-dataset} riporta la F1 dei sistemi LLM, con tre sistemi di riferimento.
+
+\begin{table}[t]
+\centering
+\small
+\caption{F1 dei sistemi LLM su ogni dataset, con tre sistemi di riferimento.
+L'agente ha la F1 più alta su tutti i dataset.}
+\label{tab:risultati-dataset}
+\begin{tabular}{lrrrrrr}
+\toprule
+Sistema & SE2 & SE3 & SE07 (dev) & SE13 & SE15 & ALL \\
+\midrule
+Primo senso di WordNet         & 66,8 & 66,2 & 55,2 & 63,0 & 67,8 & 65,2 \\
+\mbox{Lesk esteso + embeddings} & 70,4 & 66,4 & 56,5 & 67,5 & 70,1 & 67,8 \\
+IMS-s+emb (paper)              & 72,2 & 70,4 & 62,6 & 65,9 & 71,5 & 69,6 \\
+\midrule
+Prompt diretto, spento         & 81,5 & 81,2 & 77,0 & 83,7 & 86,4 & 82,3 \\
+Prompt diretto, acceso         & 83,3 & 82,7 & 81,2 & 84,6 & 88,1 & 84,0 \\
+Agente                         & \textbf{84,6} & \textbf{83,0} & \textbf{82,9} & \textbf{84,7} & \textbf{88,9} & \textbf{84,7} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+L'ordine dei sistemi LLM è lo stesso su tutti i dataset: prompt spento, prompt acceso, agente.
+SemEval-2007, l'insieme di sviluppo, è il più difficile per tutti.
+
+Su ALL il prompt acceso ha una particolarità.
+Risponde solo a 6.739 istanze su 7.253: le altre 514 sono tagli del ragionamento.
+Sulle risposte date è il sistema più preciso ($P = 87{,}2$, contro 82,5 del prompt spento), ma le sue risposte giuste sono 5.875, 84 in meno del prompt spento.
+La sua F1 è comunque più alta (84,0 contro 82,3), perché la F1 premia l'astensione quando la precisione sulle risposte date cresce abbastanza: il ragionamento, da solo, rende il sistema più selettivo ma non più accurato.
+L'agente invece risponde quasi sempre, perché la risposta veloce non viene mai tagliata e la catena di ripiego copre i tagli del ciclo: lascia senza risposta solo 4 istanze, con 6.143 risposte giuste ($P = R = 84{,}7$).
+
+\subsection{L'agente contro le baseline classiche}
+\label{sec:risultati-baseline}
+
+La risposta alla prima domanda è sì, con un margine ampio.
+Su ALL l'agente supera di 16,9 punti la baseline migliore, il Lesk esteso con embeddings, e di 19,5 il primo senso; su ogni dataset il distacco dal Lesk con embeddings va da 14,2 a 26,4 punti.
+Anche il prompt diretto spento supera tutte le baseline di almeno 14,5 punti: gran parte del vantaggio viene dal modello linguistico in sé.
+L'agente supera di 15,1 punti anche IMS-s+emb, il migliore dei sistemi supervisionati del paper; il confronto va letto con cautela, perché quei sistemi sono del 2017 e il modello potrebbe aver visto i dataset durante l'addestramento (Sezione~\ref{sec:limiti}).
+
+\subsection{L'agente contro il prompt diretto}
+\label{sec:risultati-prompt}
+
+La Tabella~\ref{tab:mcnemar-all} risponde alla seconda domanda: l'agente batte il prompt diretto, sia spento sia acceso, con $p < 0{,}0001$ anche dopo la correzione.
+Guadagna 2,4 punti sul prompt spento e 0,7 sul prompt acceso.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Test di McNemar fra l'agente e il prompt diretto su ALL; $b$ e $c$ sono le istanze giuste solo per l'agente e solo per il prompt.
+Entrambe le differenze sono significative.}
+\label{tab:mcnemar-all}
+\begin{tabular}{lrrrrl}
+\toprule
+Agente contro & $b$ & $c$ & $p$ & \colhead{$p$ corretto\\($\times 2$)} & Significativa \\
+\midrule
+Prompt diretto, acceso & 396 & 128 & $< 0{,}0001$ & $< 0{,}0001$ & sì \\
+Prompt diretto, spento & 355 & 171 & $< 0{,}0001$ & $< 0{,}0001$ & sì \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Il guadagno sul prompt acceso viene quasi tutto dalle sue 514 istanze senza risposta.
+Sulle 6.739 istanze a cui il prompt acceso risponde, l'agente dà 5.881 risposte giuste contro 5.875: praticamente lo stesso numero.
+Sulle 514 restanti l'agente ne indovina 262, il prompt spento 217.
+Anche le chiamate tagliate sono meno: 212 per l'agente, che ragiona solo nel ciclo e lo distribuisce su più giri, contro 514 per il prompt acceso.
+
+\subsection{I costi}
+\label{sec:costi}
+
+Il modello è gratuito, quindi il costo si misura in richieste e token.
+I due prompt diretti fanno 5.937 richieste, una per istanza polisemica, l'agente 19.891: al limite di 30 richieste al minuto sono almeno 3,3 e 11,1 ore.
+La Figura~\ref{fig:costi} mostra i token, contati sulle chiamate riuscite.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[grafico, xbar stacked, bar width=10pt, height=4cm, width=0.85\textwidth,
+  xmin=0, xmax=30, xlabel={Milioni di token su ALL}, xmajorgrids,
+  ytick={1,2,3}, yticklabels={{Prompt diretto, spento}, {Prompt diretto, acceso}, Agente},
+  enlarge y limits={abs=0.6},
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=2}, area legend]
+\addplot[fill=bluscuro, draw=white, line width=1pt] coordinates {(1.64,1) (1.64,2) (21.63,3)};
+\addplot[fill=bluchiaro, draw=white, line width=1pt] coordinates {(0.00,1) (6.26,2) (5.77,3)};
+\legend{Token in ingresso, Token di ragionamento}
+\end{axis}
+\end{tikzpicture}
+\caption{Token mandati e generati dai sistemi LLM su ALL, in milioni.
+L'agente manda in ingresso 13 volte i token del prompt diretto, perché ogni turno del ciclo rimanda l'intera conversazione; il suo ragionamento totale è invece minore di quello del prompt acceso.}
+\label{fig:costi}
+\end{figure}
+
+Il router fa risparmiare: sulle 2.953 istanze in accordo l'agente spende in media 236 token per istanza, contro 1.054 del prompt acceso, che ragiona su ogni istanza.
+Il ciclo invece costa: sulle 2.984 istanze in disaccordo l'agente fa in media 5,68 richieste e 8.949 token per istanza.
+Rispetto al prompt spento, l'agente dà 184 risposte giuste in più, con circa 140.000 token in più per ciascuna.
+I tempi reali sono stati molto più lunghi dei minimi: il run dell'agente sui quattro dataset di test è durato circa 30 ore, e nel ciclo, dove ogni richiesta porta migliaia di token, il ritmo osservato è stato di circa 6 richieste al minuto.

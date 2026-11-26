@@ -1,7 +1,7 @@
 # Roadmap
 
 Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'ha verificato.
-**Step corrente**: Fase 4, error analysis qualitativa, da verificare: 60 errori della v2 annotati (D-027, `docs/ERROR_CARDS.md`, `docs/error_annotations.csv`; stima: grana fine 50,6%, gold discutibile 27,3%), tabella in `docs/ERRORS.md`. Prima: test di significatività nel repo (D-026, `docs/SIGNIFICANCE.md`: gli agenti battono i prompt diretti, p < 0,0001; v2 contro v1 non significativo, p corretto 0,251); ablation sui tool su senseval2 (D-025: F1 da 83,8 a 84,7 contro 84,6 della v2 completa, nessuna differenza significativa; `semcor_examples` è il tool che pesa di più); breakdown e costi (D-022, D-023, `docs/BREAKDOWN.md`); run completi (D-021; F1 ALL: v2 84,7, v1 84,3, prompt acceso 84,0, spento 82,3); prompt non iterato per scelta (D-024).
+**Step corrente**: Fase 5, relazione da verificare (18 pagine, compila su Overleaf senza avvisi). Descrive una sola architettura, l'agente ibrido ReAct (D-028): niente v1 nei risultati, nel breakdown, nei costi e nei test (Bonferroni ×2 sui confronti con il prompt diretto); tre domande di ricerca; sei grafici pgfplots al posto di tabelle. Aperti: "nodo" → "passo" per il router nel cap. 1, citazione di ReAct (Yao et al.), rimozione dell'analisi qualitativa soggettiva in `docs/ERRORS.md` (D-027, tenere solo la parte automatica e le schede grezze in `docs/ERROR_CARDS.md`), link al repository nelle conclusioni. In attesa di via per eventuale v3 (nuovi tool e prompt sul dev set).
 
 ## Fase 0 — Setup e comprensione
 - [x] Rilettura condivisa di `CLAUDE.md` e `docs/`; elenco dubbi aperti
@@ -39,7 +39,7 @@ Ogni fase si divide in step piccoli. Si spunta uno step solo dopo che Antonio l'
 - [x] Ablation sui tool (D-025: nessun tool da solo indispensabile; conta di più `semcor_examples`)
 - [x] Breakdown per PoS e polisemia; costi (D-022, D-023: `docs/BREAKDOWN.md`)
 - [x] Test di significatività (D-026: `docs/SIGNIFICANCE.md`)
-- [x] Error analysis qualitativa
+- [x] Error analysis automatica su ALL e schede campione (`docs/ERRORS.md`, `docs/ERROR_CARDS.md`; rimosse le annotazioni qualitative soggettive, D-027)
 
 ## Fase 5 — Report
 - [ ] Struttura della relazione
