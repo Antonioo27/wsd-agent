@@ -9,7 +9,7 @@ Experimental evaluation of a **hybrid LLM agent built with LangGraph** for Engli
 
 Developed for the *Natural Language Processing* course (MSc in Computer Science, University of Bologna, A.Y. 2025/2026).
 
-> **Full Report:** [`NLP_report.pdf`](NLP_report.pdf) (21 pages, Italian — source in [`report/main.tex`](report/main.tex))  
+> **Report Source:** [`report/main.tex`](report/main.tex) (21 pages, Italian — compile locally with `pdflatex`)  
 > **Qualitative Error Cards:** [`docs/ERROR_CARDS.md`](docs/ERROR_CARDS.md)
 
 ---
@@ -29,29 +29,19 @@ To answer this under controlled conditions (`gemma-4-26b-a4b-it`, `temperature=0
 
 ## Hybrid Agent Architecture
 
-Both agent variants share the first three stages and diverge only when deeper disambiguation is needed:
+Both agent variants share the initial routing pipeline (`prepare` → `fast_answer` → `router` → `accept`) and diverge only when the three votes disagree:
 
-```
-Instance (sentence, lemma, PoS)
-   │
-   ▼
-[ prepare ] ──(1 candidate sense)──────────────────────────▶ Monosemous answer (no LLM)
-   │ (>1 senses)
-   ▼
-[ fast_answer ]  (direct prompt, thinking = MINIMAL)
-   │
-   ▼
-[ router ] ──(fast_answer == SemCor MFS == Lesk+emb)──────▶ [ accept ]
-   │ (disagreement)
-   ▼
-[ agent ]  (thinking = HIGH)
-   ├─ v1: single call with pre-computed clues
-   └─ v2: ReAct loop (≤ 4 tool calls) ─▶ [ validate ] ─(valid)──▶ Final sense
-                                              │
-                                       (cut / invalid)
-                                              ▼
-                                        [ no_evidence ] ─▶ fast_answer / Lesk+emb / MFS
-```
+### Version 1 — Single-call Evidence Prompt (`deepen`)
+
+Pre-computes all WordNet/SemCor clues locally and passes them in one prompt (`thinking = HIGH`), falling back to `fast_answer` if truncated or invalid:
+
+![Hybrid Agent v1 Architecture](report/img/agente_v1.png)
+
+### Version 2 — ReAct Loop (`agent` ↔ `tools` + `no_evidence`)
+
+Lets the model dynamically select tools across up to `4` calls (`thinking = HIGH`) and routes invalid or truncated loops through a direct-prompt fallback (`no_evidence`, then `fast_answer`):
+
+![Hybrid Agent v2 Architecture](report/img/agente_ibrido.png)
 
 ### Agent Tools ([`src/wsd_agent/tools.py`](src/wsd_agent/tools.py))
 
@@ -196,7 +186,6 @@ Run three passes for table-of-contents and cross-references.
 
 ```text
 wsd-agent/
-├── NLP_report.pdf              # Final compiled report (Italian, 21 pp.)
 ├── README.md
 ├── pyproject.toml              # Project metadata & locked dependency versions
 ├── uv.lock
@@ -206,7 +195,8 @@ wsd-agent/
 │   └── ERROR_CARDS.md          # Stratified qualitative error cards (v2 on ALL)
 ├── report/
 │   ├── main.tex                # LaTeX entrypoint (TikZ + pgfplots)
-│   └── capitoli/               # Chapters 01–09
+│   ├── capitoli/               # Chapters 01–09
+│   └── img/                    # Architecture diagrams
 ├── scripts/
 │   ├── dataset_stats.py        # Corpus & SemCor statistics
 │   ├── run_baselines.py        # Classical WSD baselines

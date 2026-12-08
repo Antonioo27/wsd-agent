@@ -52,9 +52,13 @@
 % English text (glosses, dataset sentences): English hyphenation
 \newcommand{\en}[1]{\foreignlanguage{english}{#1}}
 
+% Optional local-only file (gitignored) defining \authorid (e.g. student ID)
+\newcommand{\authorid}{}
+\IfFileExists{author_meta.tex}{\input{author_meta.tex}}{}
+
 \title{Un agente LLM con LangGraph per la Word-Sense Disambiguation\\
        all-words su WordNet~3.0}
-\author{Antonio Lombardi\\[2pt]
+\author{Antonio Lombardi\authorid\\[2pt]
   \small Natural Language Processing --- prof.\ Fabio Tamburini\\
   \small Laurea magistrale in Informatica, Università di Bologna}
 \date{A.A.\ 2025/2026}

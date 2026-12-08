@@ -28,7 +28,7 @@ results/
 # LLM answers cached on disk (src/wsd_agent/llm.py, src/wsd_agent/chat.py): kept local
 cache/
 
-# LaTeX build artifacts
+# LaTeX build artifacts & local delivery PDF / student ID
 report/*.aux
 report/*.log
 report/*.out
@@ -36,6 +36,9 @@ report/*.toc
 report/*.fls
 report/*.fdb_latexmk
 report/*.synctex.gz
+report/main.pdf
+report/author_meta.tex
+NLP_report.pdf
 
 # Local working notes & generated doc snapshots (not needed by repository users)
 CLAUDE.md

@@ -79,7 +79,7 @@ L'accordo è quindi una buona misura di fiducia.
 Le istanze in disaccordo hanno però un rischio: l'approfondimento può correggere al più 83 risposte veloci sbagliate, ma può guastarne 146 giuste.
 Per questo il prompt dell'approfondimento presenta gli indizi come informazione da pesare, non come voti da seguire.
 
-La Figura~\ref{fig:grafo} mostra il grafo della versione~1.
+La Figura~\ref{fig:grafo} mostra l'architettura completa dell'agente nella versione~2 (nella versione~1, in caso di disaccordo, il ciclo ReAct e il nodo \texttt{no\_evidence} sono sostituiti dalla singola chiamata \texttt{deepen} seguita da \texttt{validate}).
 \begin{itemize}
   \item \texttt{prepare} calcola i candidati e, se il candidato è uno solo, chiude l'esecuzione; altrimenti calcola in locale gli output dei tool.
   \item \texttt{fast\_answer} chiede la risposta veloce con il prompt diretto e il ragionamento spento: è la stessa richiesta del prompt diretto spento, quindi arriva dalla cache.
@@ -92,35 +92,8 @@ Su \emph{made} i tre sensi sono tutti diversi (7, 1 e~2), quindi l'istanza va al
 
 \begin{figure}[H]
 \centering
-\begin{tikzpicture}[
-  node distance=5mm and 16mm,
-  box/.style={draw, rounded corners, font=\small\ttfamily, minimum width=24mm, minimum height=6.5mm},
-  llm/.style={box, fill=black!18},
-  cond/.style={draw, diamond, aspect=2.4, font=\small, inner sep=1pt, minimum width=24mm},
-  term/.style={draw, rounded corners=3.5mm, font=\scriptsize, minimum width=14mm, minimum height=6.5mm},
-  arr/.style={-{Stealth[length=2mm]}},
-  lab/.style={font=\scriptsize, align=center}]
-\node[term] (start) {START};
-\node[box, below=of start] (prepare) {prepare};
-\node[llm, below=of prepare] (fast) {fast\_answer};
-\node[cond, below=of fast] (router) {router};
-\node[box, right=of router] (accept) {accept};
-\node[llm, below=7mm of router] (deepen) {deepen};
-\node[box, below=of deepen] (validate) {validate};
-\node[term, below=of validate] (end) {END};
-\draw[arr] (start) -- (prepare);
-\draw[arr] (prepare) -- node[lab, left] {più candidati} (fast);
-\draw[arr] (fast) -- (router);
-\draw[arr] (router) -- node[lab, above] {accordo} (accept);
-\draw[arr] (router) -- node[lab, left] {disaccordo} (deepen);
-\draw[arr] (deepen) -- (validate);
-\draw[arr] (validate) -- (end);
-\draw[arr] (accept) |- (end.east);
-\draw[arr] (prepare.east) -- node[lab, above] {un solo candidato} ++(48mm,0) |- (end.east);
-\end{tikzpicture}
-\caption{Il grafo della versione~1.
-I nodi grigi chiamano il modello; gli altri lavorano in locale.
-Il router è la funzione dell'arco condizionale dopo \texttt{fast\_answer}.}
+\includegraphics[width=\textwidth]{img/agente_ibrido.png}
+\caption{Architettura dell'agente ibrido nella versione~2: il percorso iniziale condiviso con il router (in alto) e l'approfondimento ReAct con i tool e il nodo di ripiego \texttt{no\_evidence} (in basso).}
 \label{fig:grafo}
 \end{figure}
 
@@ -144,35 +117,8 @@ Gli indizi allungano il ragionamento invece di accorciarlo, e da qui nasce la ve
 Nella versione~2 è il modello a scegliere i tool, in un ciclo ReAct~\cite{yao2023}: ragiona, chiama un tool, legge il risultato e decide se chiamarne un altro o rispondere.
 Il resto del grafo non cambia, quindi le due versioni lavorano sulle stesse istanze in disaccordo e si possono confrontare istanza per istanza.
 Il modello restituisce il nome del tool e gli argomenti in un formato strutturato, e lo stato contiene anche la conversazione fra il modello e i tool.
-La Figura~\ref{fig:grafo-v2} mostra l'approfondimento: \texttt{agent} chiama il modello, \texttt{tools} esegue i tool richiesti, \texttt{validate} legge la risposta e \texttt{no\_evidence} è il ripiego.
+Nel ramo dell'approfondimento (Figura~\ref{fig:grafo}, in basso), \texttt{agent} chiama il modello, \texttt{tools} esegue i tool richiesti, \texttt{validate} legge la risposta e \texttt{no\_evidence} è il ripiego.
 Il prompt è il prompt diretto seguito da una riga di descrizione per ogni tool, dall'avvertenza che i tool sono imperfetti e vanno usati per verificare ipotesi, e dal suggerimento di confrontare i sensi in dubbio con \texttt{semcor\_examples} o \texttt{related\_senses}.
-
-\begin{figure}[H]
-\centering
-\begin{tikzpicture}[
-  node distance=7mm and 18mm,
-  box/.style={draw, rounded corners, font=\small\ttfamily, minimum width=24mm, minimum height=6.5mm},
-  llm/.style={box, fill=black!18},
-  term/.style={draw, rounded corners=3.5mm, font=\scriptsize, minimum width=14mm, minimum height=6.5mm},
-  arr/.style={-{Stealth[length=2mm]}},
-  lab/.style={font=\scriptsize, align=center}]
-\node[llm] (agent) {agent};
-\node[box, right=of agent] (tools) {tools};
-\node[box, below=9mm of agent] (validate) {validate};
-\node[llm, below=9mm of validate] (noev) {no\_evidence};
-\node[term, right=28mm of noev] (end) {END};
-\draw[arr] ([yshift=8mm]agent.north) -- node[lab, left, xshift=-2pt] {dal router, in caso di disaccordo} (agent.north);
-\draw[arr] (agent.north east) to[bend left=25] node[lab, above] {chiamate ai tool} (tools.north west);
-\draw[arr] (tools.south west) to[bend left=25] node[lab, below] {risultati} (agent.south east);
-\draw[arr] (agent) -- node[lab, left] {risposta, oppure\\4 chiamate fatte} (validate);
-\draw[arr] (validate) -- node[lab, left] {taglio, risposta non\\valida o errore} (noev);
-\draw[arr] (validate.east) -- node[lab, above] {senso valido} (end |- validate) -- (end.north);
-\draw[arr] (noev) -- (end);
-\end{tikzpicture}
-\caption{L'approfondimento della versione~2, che sostituisce i nodi \texttt{deepen} e \texttt{validate} della Figura~\ref{fig:grafo}.
-I nodi grigi chiamano il modello; il ciclo fra \texttt{agent} e \texttt{tools} si ripete finché il modello risponde o ha fatto quattro chiamate.}
-\label{fig:grafo-v2}
-\end{figure}
 
 Il ciclo segue quattro regole.
 \begin{itemize}
