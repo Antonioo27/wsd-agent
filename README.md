@@ -9,8 +9,7 @@ Experimental evaluation of a **hybrid LLM agent built with LangGraph** for Engli
 
 Developed for the *Natural Language Processing* course (MSc in Computer Science, University of Bologna, A.Y. 2025/2026).
 
-> **Report Source:** [`report/main.tex`](report/main.tex) (21 pages, Italian — compile locally with `pdflatex`)  
-> **Qualitative Error Cards:** [`docs/ERROR_CARDS.md`](docs/ERROR_CARDS.md)
+> **Qualitative Error Cards:** [`docs/ERROR_CARDS.md`](docs/ERROR_CARDS.md) (60 stratified error cases from Agent `v2` on `ALL`)
 
 ---
 
@@ -35,13 +34,13 @@ Both agent variants share the initial routing pipeline (`prepare` → `fast_answ
 
 Pre-computes all WordNet/SemCor clues locally and passes them in one prompt (`thinking = HIGH`), falling back to `fast_answer` if truncated or invalid:
 
-![Hybrid Agent v1 Architecture](report/img/agente_v1.png)
+![Hybrid Agent v1 Architecture](docs/img/agente_v1.png)
 
 ### Version 2 — ReAct Loop (`agent` ↔ `tools` + `no_evidence`)
 
 Lets the model dynamically select tools across up to `4` calls (`thinking = HIGH`) and routes invalid or truncated loops through a direct-prompt fallback (`no_evidence`, then `fast_answer`):
 
-![Hybrid Agent v2 Architecture](report/img/agente_ibrido.png)
+![Hybrid Agent v2 Architecture](docs/img/agente_ibrido.png)
 
 ### Agent Tools ([`src/wsd_agent/tools.py`](src/wsd_agent/tools.py))
 
@@ -170,16 +169,6 @@ uv run python scripts/error_sample.py
 uv run pytest
 ```
 
-### Compiling the LaTeX Report
-
-The report source lives in [`report/main.tex`](report/main.tex) and chapters [`report/capitoli/`](report/capitoli/). Compile with a TeX Live installation containing `pgfplots`, `tikz`, `babel` (Italian + English), and `upquote`:
-
-```bash
-cd report && pdflatex -interaction=nonstopmode main.tex
-```
-
-Run three passes for table-of-contents and cross-references.
-
 ---
 
 ## Repository Structure
@@ -192,11 +181,8 @@ wsd-agent/
 ├── .env.example                # API key template (GOOGLE_API_KEY)
 ├── docs/
 │   ├── DATA_NOTES.md           # Corpus URLs, checksums, and local setup notes
-│   └── ERROR_CARDS.md          # Stratified qualitative error cards (v2 on ALL)
-├── report/
-│   ├── main.tex                # LaTeX entrypoint (TikZ + pgfplots)
-│   ├── capitoli/               # Chapters 01–09
-│   └── img/                    # Architecture diagrams
+│   ├── ERROR_CARDS.md          # Stratified qualitative error cards (v2 on ALL)
+│   └── img/                    # Architecture diagrams (v1 & v2)
 ├── scripts/
 │   ├── dataset_stats.py        # Corpus & SemCor statistics
 │   ├── run_baselines.py        # Classical WSD baselines
