@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ruff_cache/
 
 # Virtual environment (recreated by `uv sync`)
 .venv/
@@ -14,7 +15,7 @@ build/
 # Downloaded datasets (WSD Evaluation Framework, WordNet): never committed
 data/
 
-# Run outputs (predictions, scores, logs): kept local, see docs/DECISIONS.md D-005
+# Run outputs (predictions, scores, logs): kept local
 results/
 
 # Editor files (VS Code, Metals)
@@ -24,5 +25,26 @@ results/
 # Secrets (API keys)
 .env
 
-# LLM answers cached on disk (src/wsd_agent/llm.py): kept local, like results/
+# LLM answers cached on disk (src/wsd_agent/llm.py, src/wsd_agent/chat.py): kept local
 cache/
+
+# LaTeX build artifacts
+report/*.aux
+report/*.log
+report/*.out
+report/*.toc
+report/*.fls
+report/*.fdb_latexmk
+report/*.synctex.gz
+
+# Local working notes & generated doc snapshots (not needed by repository users)
+CLAUDE.md
+docs/BREAKDOWN.md
+docs/COURSE_CONTEXT.md
+docs/DECISIONS.md
+docs/ERRORS.md
+docs/PROJECT_BRIEF.md
+docs/RESULTS.md
+docs/ROADMAP.md
+docs/SIGNIFICANCE.md
+docs/introduzione_wsd.pdf

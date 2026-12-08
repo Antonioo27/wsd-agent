@@ -47,6 +47,7 @@ p(s \mid w) = \frac{t(w, s) + 1}{\#w + |S|}
 \]
 dove:
 \begin{itemize}
+  \item $s \in S$ è uno dei sensi candidati della parola $w$;
   \item $\mathbf{g}_s$ è il vettore della \emph{gloss estesa} di $s$: la somma pesata dei vettori delle parole della sua definizione e di quelle dei synset collegati;
   \item $\mathbf{c}$ è la somma dei vettori delle parole piene dell'intero documento;
   \item $\cos$ è la similarità coseno;
@@ -55,7 +56,7 @@ dove:
 Su \emph{made} vince il senso~2, \en{``give certain properties to something''}, abbastanza simile al documento e frequente (0,306); il senso~16 è raro e quasi indipendente dal documento (0,010).
 Su ALL la F1 è 67,8, la più alta fra le baseline.
 Il guadagno viene dalla combinazione: con la sola similarità la F1 scende a 54,0, con la sola frequenza è 65,1.
-Lo stesso punteggio è uno dei tool dell'agente e uno dei voti del router.
+Lo stesso punteggio è uno dei tool degli agenti e uno dei voti del router.
 
 \subsection{Naive Bayes}
 \label{sec:naive-bayes}
@@ -81,7 +82,7 @@ Su ALL la F1 è 65,7, 0,9 punti sopra l'MFS: è il contributo del contesto.
 
 La Tabella~\ref{tab:baseline-dataset} riporta tutte le baseline e, come riferimento, tre sistemi supervisionati del paper addestrati su SemCor e valutati con lo stesso scorer dai file di risposte del framework: IMS~\cite{zhong2010}, un classificatore SVM; IMS-s+emb~\cite{iacobacci2016}, che vi aggiunge embeddings; Context2Vec~\cite{melamud2016}, che rappresenta il contesto con una rete LSTM bidirezionale.
 
-\begin{table}[t]
+\begin{table}[H]
 \centering
 \small
 \caption{F1 delle baseline su ogni dataset.

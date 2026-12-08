@@ -38,12 +38,10 @@ from wsd_agent.agent import (
     LAST_TURN,
     MAX_TOOL_CALLS,
     TOOL_NAMES,
-    V3_TOOL_NAMES,
     HybridAgent,
     ReActAgent,
     WSDState,
     agent_instructions,
-    v3_instructions,
 )
 from wsd_agent.chat import DiskCache, chat_model
 from wsd_agent.corpus import load_corpus
@@ -143,24 +141,20 @@ def react_stats(outcomes: list[dict], gold_numbers: dict[str, set[int]]) -> dict
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dataset", default="semeval2007")
-    parser.add_argument("--version", type=int, choices=(1, 2, 3), default=1)
+    parser.add_argument("--version", type=int, choices=(1, 2), default=1)
     parser.add_argument("--deep-thinking", choices=THINKING_LEVELS, default="MINIMAL")
     parser.add_argument("--workers", type=int, default=5, help="instances run concurrently")
     parser.add_argument("--max-output-tokens", type=int, default=4096)
     parser.add_argument("--limit", type=int, help="only the first N instances; the run is not saved")
     parser.add_argument("--outcomes", type=Path, help="also write outcomes.jsonl here (e.g. with --limit)")
-    all_react_tools = tuple(dict.fromkeys((*TOOL_NAMES, *V3_TOOL_NAMES)))
-    parser.add_argument("--without-tool", action="append", default=[], choices=all_react_tools,
-                        metavar="TOOL", help="versions 2/3 only: leave TOOL out of the ReAct loop "
-                        f"(repeatable; one of {', '.join(all_react_tools)})")
+    parser.add_argument("--without-tool", action="append", default=[], choices=TOOL_NAMES,
+                        metavar="TOOL", help="version 2 only: leave TOOL out of the ReAct loop "
+                        f"(repeatable; one of {', '.join(TOOL_NAMES)})")
     args = parser.parse_args()
     if args.without_tool and args.version == 1:
-        parser.error("--without-tool needs --version 2 or 3")
-    allowed_tools = V3_TOOL_NAMES if args.version == 3 else TOOL_NAMES
-    if invalid := [name for name in args.without_tool if name not in allowed_tools]:
-        parser.error(f"invalid tool(s) for version {args.version}: {', '.join(invalid)}")
+        parser.error("--without-tool needs --version 2")
     # In tool order, so the system name does not depend on the order of the options.
-    without_tools = [name for name in allowed_tools if name in args.without_tool]
+    without_tools = [name for name in TOOL_NAMES if name in args.without_tool]
 
     folder = FRAMEWORK / "Evaluation_Datasets" / args.dataset
     corpus = load_corpus(folder / f"{args.dataset}.data.xml")
@@ -178,7 +172,7 @@ def main():
         cached_before = len(chat_cache)
         # The same limits for all the calls: requests and input tokens per minute.
         chat = chat_model(deep_config, chat_cache, fast_llm.limiter, fast_llm.token_limiter)
-        agent = ReActAgent(tools, fast_llm, deep_llm, chat, without_tools, version=args.version)
+        agent = ReActAgent(tools, fast_llm, deep_llm, chat, without_tools)
 
     print(f"{args.dataset}: {len(instances)} instances, version {args.version}, deepening with "
           f"thinking {args.deep_thinking}, {args.workers} workers"
@@ -251,29 +245,18 @@ def main():
             "stats": stats,
         }
     else:
-        system = f"agent-v{args.version}-react-{args.deep_thinking.lower()}" + "".join(
+        system = f"agent-v2-react-{args.deep_thinking.lower()}" + "".join(
             f"-no-{name}" for name in without_tools)
-        instructions = v3_instructions(without_tools) if args.version == 3 else agent_instructions(without_tools)
-        arch = (
-            "hybrid v3: fast answer -> router (fast = MFS = Lesk+emb) -> accept | "
-            "ReAct loop (surrounding sentences + similarity-only embeddings) -> validate -> no_evidence"
-            if args.version == 3
-            else "hybrid v2: fast answer -> router (fast = MFS = Lesk+emb) -> accept | "
-                 "ReAct loop (agent <-> ToolNode) -> validate -> no_evidence"
-        )
-        prefix = (
-            "direct prompt with previous/next sentences, without its last line + "
-            if args.version == 3
-            else "direct prompt without its last line + "
-        )
         params = {
-            "architecture": arch,
+            "architecture": "hybrid v2: fast answer -> router (fast = MFS = Lesk+emb) -> accept | "
+                            "ReAct loop (agent <-> ToolNode) -> validate -> no_evidence",
             "model": fast_llm.config.model,
             "fast_thinking_level": "MINIMAL",
             "deep_thinking_level": args.deep_thinking,
             "max_output_tokens": args.max_output_tokens,
             "workers": args.workers,
-            "agent_prompt": prefix + " ".join(instructions),
+            "agent_prompt": "direct prompt without its last line + "
+                            + " ".join(agent_instructions(without_tools)),
             "without_tools": without_tools,
             "tool_choice": f"any at the first turn, then auto; after {MAX_TOOL_CALLS} tool calls "
                            f"a last turn without tools: {LAST_TURN!r}",

@@ -327,14 +327,3 @@ mkdir -p data/basile_dsm
 curl -L --fail -o data/basile_dsm/termvectors_en.bin "https://www.dropbox.com/s/e32sqrbz51zfz4x/termvectors_en.bin?dl=1"
 ```
 
-## 15. Modelli Sentence-BERT (per la Fase 3)
-
-Installati e scaricati durante lo step degli embeddings, non usati dalle baseline: serviranno al tool di similarità dell'agente previsto dal brief. Sono in `data/hf_models/` (505 MB), alla revisione fissata:
-
-| Modello | Revisione | Pesi | Dimensioni del vettore |
-|---|---|---|---|
-| `sentence-transformers/all-MiniLM-L6-v2` | `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` | 90.868.376 byte | 384 |
-| `sentence-transformers/all-mpnet-base-v2` | `e8c3b32edf5434bc2275fc9bab85f82640a19130` | 437.971.872 byte | 768 |
-
-Si caricano con `SentenceTransformer("sentence-transformers/<nome>", revision=<revisione>, cache_folder="data/hf_models", device="cpu")`. PyTorch è la versione solo-CPU (indice `pytorch-cpu` in `pyproject.toml`).
-

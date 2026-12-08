@@ -4,6 +4,7 @@
 \usepackage[english,italian]{babel}  % italian is the main language
 \usepackage{amsmath}
 \usepackage{booktabs}
+\usepackage{float}      % [H]: a float stays where it is written
 \usepackage{array}
 \usepackage{graphicx}
 \usepackage{tikz}
@@ -13,11 +14,13 @@
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
 
-% Chart colors: three categorical slots validated for colour blindness,
+% Chart colors: categorical slots validated for colour blindness,
 % a gray for context bars, two shades of blue for parts of one whole
 \definecolor{serie1}{HTML}{2A78D6}    % blue: agent v2
 \definecolor{serie2}{HTML}{EB6834}    % orange
 \definecolor{serie3}{HTML}{1BAF7A}    % aqua
+\definecolor{serie4}{HTML}{EDA100}    % yellow: direct prompt, thinking on
+\definecolor{serie5}{HTML}{7A5195}    % purple: agent v1
 \definecolor{contesto}{HTML}{C3C2B7}  % gray: context, axis lines
 \definecolor{griglia}{HTML}{E1E0D9}   % gridlines
 \definecolor{bluchiaro}{HTML}{86B6EF}
@@ -72,6 +75,11 @@
 \input{capitoli/09-conclusioni}
 
 \begin{thebibliography}{9}
+\bibitem{yao2023}
+S.~Yao, J.~Zhao, D.~Yu, N.~Du, I.~Shafran, K.~Narasimhan, Y.~Cao.
+\newblock ReAct: Synergizing Reasoning and Acting in Language Models.
+\newblock In \emph{Proceedings of ICLR}, 2023.
+
 \bibitem{raganato2017}
 A.~Raganato, J.~Camacho-Collados, R.~Navigli.
 \newblock Word Sense Disambiguation: A Unified Evaluation Framework

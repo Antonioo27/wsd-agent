@@ -11,7 +11,7 @@ Fra i due modelli Gemma, una prova sulle prime 50 istanze polisemiche dello svil
 Tutte le chiamate usano temperatura~0: in una prova ripetuta, le 46 risposte arrivate in entrambi i giri sono identiche.
 
 \paragraph{Il ragionamento interno.}
-Gemma~4 può \emph{ragionare} prima di rispondere: genera un testo che non compare nella risposta, e l'API ne riporta solo la lunghezza in token.
+Gemma~4 può \emph{ragionare} prima di rispondere: genera un testo interno che non compare nella risposta finale, e nel client diretto (prompt diretto e versione~1) l'API ne riporta solo la lunghezza in token; nei file dei risultati salvati per l'analisi viene registrato in ogni caso solo il conteggio dei token.
 L'API accetta due livelli: HIGH, il ragionamento acceso, e MINIMAL, il ragionamento spento.
 Il ragionamento conta fra i token in uscita, limitati a 4.096 per chiamata; quando il modello li esaurisce prima di rispondere la risposta è vuota, e nel seguito questo caso è chiamato \emph{taglio}.
 Su \emph{made} il prompt diretto con il ragionamento acceso viene tagliato dopo 4.093 token; con il ragionamento spento risponde con il senso~7, sbagliato.
@@ -32,7 +32,7 @@ Le scelte di dettaglio sono quattro:
 \end{itemize}
 Una risposta non valida può essere informativa: in \en{``they [line] the pockets of political insiders''} il dataset annota \emph{line} come nome, ma la parola è un verbo, e il modello lo fa notare invece di scegliere un senso.
 
-Il testo del prompt non è stato modificato dopo aver visto i risultati, e l'agente ne riprende il testo.
+Il testo del prompt non è stato modificato dopo aver visto i risultati, e gli agenti ne riprendono il testo.
 Così i confronti restano alla pari; inoltre lo sviluppo ha troppe poche istanze per scegliere fra varianti che differiscono di uno o due punti, e ogni variante richiederebbe di rifare tutti i run.
 I risultati dei sistemi LLM sono quindi probabilmente un limite inferiore di ciò che il modello può fare.
 
@@ -45,7 +45,7 @@ I tool sono legati all'istanza: il modello passa al più il numero di un senso, 
 Un argomento non valido non interrompe l'esecuzione ma diventa un messaggio per il modello.
 Sono stati scartati come tool il Naive Bayes, che si sovrappone alla frequenza e agli esempi di SemCor, e la sola similarità con Sentence-BERT, che sullo sviluppo fa fra 40,0 e 44,0 di F1, contro 55,2 del primo senso.
 
-\begin{table}[htb]
+\begin{table}[H]
 \centering
 \small
 \caption{I cinque tool. Gli ultimi due ricevono dal modello il numero di un senso.}
@@ -68,31 +68,34 @@ Tool & Cosa restituisce & Origine \\
 
 In LangGraph un grafo lavora su uno \emph{stato} condiviso, un dizionario con campi fissati.
 Un \emph{nodo} è una funzione Python che riceve lo stato e restituisce i campi da aggiornare; un \emph{arco condizionale} chiama una funzione che legge lo stato e sceglie il nodo successivo.
+Nella versione~1 lo stato raccoglie i sensi candidati, gli indizi calcolati dai tool in locale, la risposta veloce, la risposta dell'approfondimento, la risposta finale e la strada seguita dall'istanza; nella versione~2 vi si aggiunge la lista dei messaggi della conversazione fra il modello e i tool.
 Ogni esecuzione disambigua una sola istanza, come il prompt diretto.
 
-L'agente è \emph{ibrido}: dà una risposta veloce a tutte le istanze e approfondisce con i tool solo quelle dubbie, così sulle istanze facili spende una sola richiesta.
-Per riconoscere le istanze dubbie, la risposta veloce viene confrontata con due voti calcolati senza LLM: il senso più frequente in SemCor (voto \emph{MFS}) e il senso migliore del Lesk esteso con embeddings (voto \emph{\mbox{Lesk+emb}}).
+Sono state considerate tre architetture: una \emph{pipeline}, con gli output di tutti i tool sempre nel prompt; un ciclo ReAct, in cui il modello sceglie i tool, con circa 18.000 richieste stimate su ALL; un'architettura \emph{ibrida}, con circa 9.100 richieste stimate su ALL per un approfondimento in una sola chiamata, scelta perché approfondisce solo le istanze dubbie (nella versione~2, sostituendo la chiamata singola con il ciclo ReAct, le richieste saliranno a 19.891).
+La scelta si basa su un dato dello sviluppo.
+La risposta veloce viene confrontata con due voti calcolati senza LLM: il senso più frequente in SemCor (voto \emph{MFS}) e il senso migliore del Lesk esteso con embeddings (voto \emph{\mbox{Lesk+emb}}).
 Sulle 429 istanze polisemiche dello sviluppo, nelle 200 in cui i tre coincidono la risposta veloce è giusta nell'89\% dei casi, nelle altre 229 solo nel 64\%.
 L'accordo è quindi una buona misura di fiducia.
 Le istanze in disaccordo hanno però un rischio: l'approfondimento può correggere al più 83 risposte veloci sbagliate, ma può guastarne 146 giuste.
-Per questo il prompt dell'approfondimento presenta i tool come strumenti per verificare ipotesi, non come voti da seguire.
+Per questo il prompt dell'approfondimento presenta gli indizi come informazione da pesare, non come voti da seguire.
 
-La Figura~\ref{fig:grafo} mostra il grafo.
+La Figura~\ref{fig:grafo} mostra il grafo della versione~1.
 \begin{itemize}
   \item \texttt{prepare} calcola i candidati e, se il candidato è uno solo, chiude l'esecuzione; altrimenti calcola in locale gli output dei tool.
   \item \texttt{fast\_answer} chiede la risposta veloce con il prompt diretto e il ragionamento spento: è la stessa richiesta del prompt diretto spento, quindi arriva dalla cache.
-  \item Il \emph{router} non è un nodo ma la funzione dell'arco condizionale dopo \texttt{fast\_answer}: sceglie \texttt{accept} se la risposta veloce, il voto MFS e il voto \mbox{Lesk+emb} coincidono, e il ciclo ReAct in tutti gli altri casi, compresi un voto MFS mancante o una risposta veloce non valida.
+  \item Il \emph{router} non è un nodo ma la funzione dell'arco condizionale dopo \texttt{fast\_answer}: sceglie \texttt{accept} se la risposta veloce, il voto MFS e il voto \mbox{Lesk+emb} coincidono, e l'approfondimento in tutti gli altri casi, compresi un voto MFS mancante o una risposta veloce non valida.
   La regola è semplice e senza soglie, per limitare il rischio di adattarla ai dati dello sviluppo.
-  \item \texttt{agent} e \texttt{tools} formano il ciclo ReAct (Sezione~\ref{sec:react}); \texttt{validate} legge la risposta del ciclo e \texttt{no\_evidence} è il ripiego.
+  \item \texttt{deepen} chiama il modello con gli indizi in un'unica richiesta;
+  \item \texttt{validate} controlla la risposta di \texttt{deepen}: se indica un senso valido la conferma come risposta finale, altrimenti ripiega sulla risposta veloce di \texttt{fast\_answer} (se valida, altrimenti l'istanza resta senza risposta).
 \end{itemize}
-Su \emph{made} i tre sensi sono tutti diversi (7, 1 e~2), quindi l'istanza va nel ciclo.
+Su \emph{made} i tre sensi sono tutti diversi (7, 1 e~2), quindi l'istanza va all'approfondimento.
 
-\begin{figure}[t]
+\begin{figure}[H]
 \centering
 \begin{tikzpicture}[
   node distance=5mm and 16mm,
   box/.style={draw, rounded corners, font=\small\ttfamily, minimum width=24mm, minimum height=6.5mm},
-  llm/.style={box, fill=black!10},
+  llm/.style={box, fill=black!18},
   cond/.style={draw, diamond, aspect=2.4, font=\small, inner sep=1pt, minimum width=24mm},
   term/.style={draw, rounded corners=3.5mm, font=\scriptsize, minimum width=14mm, minimum height=6.5mm},
   arr/.style={-{Stealth[length=2mm]}},
@@ -101,42 +104,75 @@ Su \emph{made} i tre sensi sono tutti diversi (7, 1 e~2), quindi l'istanza va ne
 \node[box, below=of start] (prepare) {prepare};
 \node[llm, below=of prepare] (fast) {fast\_answer};
 \node[cond, below=of fast] (router) {router};
-\node[llm, below=7mm of router] (agent) {agent};
-\node[box, right=of agent] (tools) {tools};
-\node[box, below=9mm of agent] (validate) {validate};
-\node[llm, below=9mm of validate] (noev) {no\_evidence};
-\node[box, left=of router] (accept) {accept};
-\node[term, below=7mm of noev] (end) {END};
+\node[box, right=of router] (accept) {accept};
+\node[llm, below=7mm of router] (deepen) {deepen};
+\node[box, below=of deepen] (validate) {validate};
+\node[term, below=of validate] (end) {END};
 \draw[arr] (start) -- (prepare);
 \draw[arr] (prepare) -- node[lab, left] {più candidati} (fast);
 \draw[arr] (fast) -- (router);
 \draw[arr] (router) -- node[lab, above] {accordo} (accept);
-\draw[arr] (router) -- node[lab, left] {disaccordo} (agent);
+\draw[arr] (router) -- node[lab, left] {disaccordo} (deepen);
+\draw[arr] (deepen) -- (validate);
+\draw[arr] (validate) -- (end);
+\draw[arr] (accept) |- (end.east);
+\draw[arr] (prepare.east) -- node[lab, above] {un solo candidato} ++(48mm,0) |- (end.east);
+\end{tikzpicture}
+\caption{Il grafo della versione~1.
+I nodi grigi chiamano il modello; gli altri lavorano in locale.
+Il router è la funzione dell'arco condizionale dopo \texttt{fast\_answer}.}
+\label{fig:grafo}
+\end{figure}
+
+\subsection{Versione~1: approfondimento con indizi}
+\label{sec:v1}
+
+Nella versione~1 è il codice a decidere quali indizi dare al modello.
+Il prompt dell'approfondimento è il prompt diretto seguito da un blocco di indizi: (a)~i conteggi di SemCor, con l'avvertenza che i sensi frequenti non sono sempre quelli giusti; (b)~le parole in comune fra la frase e ogni senso; (c)~il punteggio del Lesk esteso con embeddings; (d)~per ogni senso una frase di SemCor, i sinonimi e gli iperonimi.
+Il blocco si apre avvertendo che ogni indizio è imperfetto e va pesato, non seguito a maggioranza.
+La parte~(d) copre tutti i sensi, perché mostrarla solo per i sensi proposti sarebbe già un suggerimento, e sullo sviluppo avrebbe escluso il senso giusto nell'11\% dei casi.
+La risposta veloce non viene mostrata, per evitare che il modello vi si ancori.
+Se la risposta dell'approfondimento non è valida o manca, si tiene la risposta veloce: è la strada di ripiego.
+
+Su \emph{made} il prompt è lungo 2.815 parole, e l'approfondimento con il ragionamento acceso viene tagliato dopo 4.093 token: la risposta finale resta il senso~7, sbagliato.
+Non è un caso isolato: sullo sviluppo 55 approfondimenti su 229 vengono tagliati, mentre sulle stesse istanze il prompt diretto acceso, senza indizi, è tagliato solo 17 volte.
+Gli indizi allungano il ragionamento invece di accorciarlo, e da qui nasce la versione~2.
+
+\subsection{Versione~2: ciclo ReAct}
+\label{sec:react}
+
+Nella versione~2 è il modello a scegliere i tool, in un ciclo ReAct~\cite{yao2023}: ragiona, chiama un tool, legge il risultato e decide se chiamarne un altro o rispondere.
+Il resto del grafo non cambia, quindi le due versioni lavorano sulle stesse istanze in disaccordo e si possono confrontare istanza per istanza.
+Il modello restituisce il nome del tool e gli argomenti in un formato strutturato, e lo stato contiene anche la conversazione fra il modello e i tool.
+La Figura~\ref{fig:grafo-v2} mostra l'approfondimento: \texttt{agent} chiama il modello, \texttt{tools} esegue i tool richiesti, \texttt{validate} legge la risposta e \texttt{no\_evidence} è il ripiego.
+Il prompt è il prompt diretto seguito da una riga di descrizione per ogni tool, dall'avvertenza che i tool sono imperfetti e vanno usati per verificare ipotesi, e dal suggerimento di confrontare i sensi in dubbio con \texttt{semcor\_examples} o \texttt{related\_senses}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  node distance=7mm and 18mm,
+  box/.style={draw, rounded corners, font=\small\ttfamily, minimum width=24mm, minimum height=6.5mm},
+  llm/.style={box, fill=black!18},
+  term/.style={draw, rounded corners=3.5mm, font=\scriptsize, minimum width=14mm, minimum height=6.5mm},
+  arr/.style={-{Stealth[length=2mm]}},
+  lab/.style={font=\scriptsize, align=center}]
+\node[llm] (agent) {agent};
+\node[box, right=of agent] (tools) {tools};
+\node[box, below=9mm of agent] (validate) {validate};
+\node[llm, below=9mm of validate] (noev) {no\_evidence};
+\node[term, right=28mm of noev] (end) {END};
+\draw[arr] ([yshift=8mm]agent.north) -- node[lab, left, xshift=-2pt] {dal router, in caso di disaccordo} (agent.north);
 \draw[arr] (agent.north east) to[bend left=25] node[lab, above] {chiamate ai tool} (tools.north west);
 \draw[arr] (tools.south west) to[bend left=25] node[lab, below] {risultati} (agent.south east);
 \draw[arr] (agent) -- node[lab, left] {risposta, oppure\\4 chiamate fatte} (validate);
 \draw[arr] (validate) -- node[lab, left] {taglio, risposta non\\valida o errore} (noev);
-\draw[arr] (validate.east) -- node[lab, above] {senso valido} ++(30mm,0) |- (end.east);
-\draw[arr] (noev) -- node[lab, left] {risposta, oppure\\risposta veloce} (end);
-\draw[arr] (accept) |- (end.west);
-\draw[arr] (prepare.east) -- node[lab, above] {un solo candidato} ++(62mm,0) |- (end.east);
+\draw[arr] (validate.east) -- node[lab, above] {senso valido} (end |- validate) -- (end.north);
+\draw[arr] (noev) -- (end);
 \end{tikzpicture}
-\caption{Il grafo dell'agente.
-I nodi grigi chiamano il modello; gli altri lavorano in locale.
-Il router è la funzione dell'arco condizionale dopo \texttt{fast\_answer}; il ciclo fra \texttt{agent} e \texttt{tools} si ripete finché il modello risponde o ha fatto quattro chiamate.}
-\label{fig:grafo}
+\caption{L'approfondimento della versione~2, che sostituisce i nodi \texttt{deepen} e \texttt{validate} della Figura~\ref{fig:grafo}.
+I nodi grigi chiamano il modello; il ciclo fra \texttt{agent} e \texttt{tools} si ripete finché il modello risponde o ha fatto quattro chiamate.}
+\label{fig:grafo-v2}
 \end{figure}
-
-\subsection{Il ciclo ReAct}
-\label{sec:react}
-
-Nel ciclo è il modello a scegliere i tool: ragiona, chiama un tool, legge il risultato e decide se chiamarne un altro o rispondere.
-Il modello restituisce il nome del tool e gli argomenti in un formato strutturato, e lo stato contiene la conversazione fra il modello e i tool.
-Il prompt è il prompt diretto seguito da una riga di descrizione per ogni tool, dall'avvertenza che i tool sono imperfetti e vanno usati per verificare ipotesi, e dal suggerimento di confrontare i sensi in dubbio con \texttt{semcor\_examples} o \texttt{related\_senses}.
-
-È stata scartata l'alternativa di mettere gli output di tutti i tool in un unico prompt, con una sola chiamata al modello.
-Provata sullo sviluppo, quella chiamata unica veniva tagliata in 55 casi su 229, contro 17 del prompt diretto acceso sulle stesse istanze: tutti gli indizi insieme allungano il ragionamento invece di accorciarlo.
-Nel ciclo, invece, il ragionamento si distribuisce su più giri, ognuno con il proprio limite di token.
 
 Il ciclo segue quattro regole.
 \begin{itemize}
@@ -148,15 +184,15 @@ Il ciclo segue quattro regole.
 
 \paragraph{La catena di ripiego.}
 Se il ciclo viene tagliato, dà una risposta non valida o incontra un errore dell'API, il nodo \texttt{no\_evidence} pone il prompt diretto con il ragionamento acceso; se anche questo non dà una risposta valida, l'istanza riceve la risposta veloce (\emph{fallback}).
-La catena è stata scelta sui 55 casi dello sviluppo in cui la chiamata unica veniva tagliata: la sola risposta veloce ne indovina 26, il prompt diretto acceso seguito dalla risposta veloce 32.
+La catena è stata scelta sui 55 approfondimenti della versione~1 tagliati sullo sviluppo: la sola risposta veloce ne indovina 26, il prompt diretto acceso senza indizi seguito dalla risposta veloce 32.
 Alzare il limite dei token non serve: con il massimo dell'API, 32.768 token, 24 casi su 27 vengono tagliati di nuovo, dopo circa 12 minuti ciascuno.
 
 \paragraph{L'istanza \emph{made}.}
 Il ciclo chiama \texttt{lesk\_overlap}, poi \texttt{lesk\_emb\_scores}, che premia il senso~2, poi \texttt{semcor\_examples} sul senso~16 e sul senso~7.
 Gli esempi del senso~16 sono \en{``make commitments to Christ''} e \en{``made two contributions''}: \emph{make} seguito da un nome d'azione, come \emph{assertion}.
 Il modello risponde con il senso~16, quello giusto.
-Il ragionamento è distribuito sui giri (570, 235, 40 e 3.175 token, 4.020 in tutto), e ogni giro resta sotto il limite di 4.096 token, che il prompt diretto acceso su questa istanza esaurisce.
-Il prezzo è nelle richieste: ogni giro rimanda tutta la conversazione, e i token in ingresso crescono da 1.872 a 5.201.
+Il ragionamento è distribuito sui giri (570, 235, 40 e 3.175 token, 4.020 in tutto), e ogni giro resta sotto il limite che nella versione~1 veniva superato.
+Il prezzo è nelle richieste: ogni giro rimanda tutta la conversazione, e i token in ingresso crescono da 1.872 al primo giro fino a 5.201 al quarto; al quinto e ultimo giro, senza tool, scendono a 4.313.
 
 \subsection{Riproducibilità}
 \label{sec:riproducibilita}

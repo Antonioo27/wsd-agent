@@ -2,18 +2,19 @@
 \section{Analisi degli errori}
 \label{sec:error-analysis}
 
-Questa sezione studia dove e perché sbaglia l'agente, con una parte automatica su tutti gli errori di ALL e una parte qualitativa su un campione di 60 errori.
-Il ragionamento del modello non è disponibile, perché l'API ne restituisce solo il numero di token: l'analisi usa la frase, i sensi candidati, i voti del router e gli output dei tool.
+Questa sezione studia dove sbaglia la versione~2, con un'analisi automatica di tutti gli errori su ALL.
+Nei file dei risultati usati per le analisi il ragionamento del modello non è registrato (viene salvato solo il numero di token): l'analisi usa le risposte, il gold, i voti del router e la struttura di WordNet.
+Come materiale di consultazione, 60 errori estratti a caso sono raccolti in schede grezze nel repository (\texttt{docs/ERROR\_CARDS.md}), con la frase, i sensi candidati e gli output dei tool, senza una classificazione.
 
 \subsection{Dove sbaglia l'agente}
 \label{sec:ea-strade}
 
-Su ALL l'agente sbaglia 1.106 istanze e ne lascia 4 senza risposta (Tabella~\ref{tab:errori-strade}).
+Su ALL la versione~2 sbaglia 1.106 istanze e ne lascia 4 senza risposta (Tabella~\ref{tab:errori-strade}).
 
-\begin{table}[t]
+\begin{table}[H]
 \centering
 \small
-\caption{Errori dell'agente su ALL, per strada.
+\caption{Errori della versione~2 su ALL, per strada.
 Un ciclo \emph{non concluso} è tagliato o dà una risposta non valida.}
 \label{tab:errori-strade}
 \begin{tabular}{lrrr}
@@ -33,7 +34,7 @@ Senza risposta                           &     4 &   4 & 100,0 \\
 Le istanze accettate sbagliano poco, ma sono tante e danno il 28\% degli errori.
 Nelle 313 accettate sbagliate la risposta è il senso~1 nel 99,4\% dei casi, il gold quasi mai: è il limite della regola del router, che accetta quando la risposta veloce, il voto MFS e il voto \mbox{Lesk+emb} indicano tutti il senso più frequente.
 Negli errori del ciclo e del ripiego la tendenza è opposta: la risposta è il senso~1 nel 23,7\% dei casi, mentre il gold contiene il senso~1 nel 34,8\%.
-Il lemma più sbagliato è il nome \emph{game}, con 23 errori su 26 istanze: in 24 istanze il gold è \en{``a single play of a sport or other contest''}, una partita precisa, e l'agente risponde con il senso~1, \en{``a contest with rules to determine a winner''}.
+Il lemma più sbagliato è il nome \emph{game}, con 23 errori su 26 istanze: in 24 istanze il gold è \en{``a single play of a sport or other contest''}, una partita precisa, e la versione~2 risponde con il senso~1, \en{``a contest with rules to determine a winner''}.
 
 \subsection{Quanto è vicino il senso sbagliato}
 \label{sec:ea-vicinanza}
@@ -41,7 +42,7 @@ Il lemma più sbagliato è il nome \emph{game}, con 23 errori su 26 istanze: in 
 La gravità di un errore si misura con la relazione in WordNet fra il senso scelto e il gold, dalla più vicina alla più lontana: \emph{genitore-figlio} (uno è l'iperonimo diretto dell'altro), \emph{fratelli} (hanno un iperonimo diretto in comune), \emph{stesso supersenso} (stesso file lessicografico, come \texttt{verb.change}) e \emph{supersenso diverso}.
 La misura riguarda nomi e verbi, gli unici con una gerarchia di iperonimi, e si confronta con il \emph{caso}: la quota di ogni relazione fra tutti i candidati sbagliati delle stesse istanze (Figura~\ref{fig:vicinanza}).
 
-\begin{figure}[t]
+\begin{figure}[H]
 \centering
 \begin{tikzpicture}
 \begin{axis}[grafico, valori, ybar=2pt, bar width=16pt, height=5cm, width=0.85\textwidth,
@@ -51,62 +52,14 @@ La misura riguarda nomi e verbi, gli unici con una gerarchia di iperonimi, e si 
   legend style={at={(0.5,1.03)}, anchor=south, legend columns=2}, area legend]
 \addplot[fill=serie1, draw=none] coordinates {(1,1.2) (2,7.6) (3,33.8) (4,57.4)};
 \addplot[fill=contesto, draw=none] coordinates {(1,0.6) (2,3.6) (3,28.0) (4,67.8)};
-\legend{Agente (929 errori), Senso sbagliato scelto a caso}
+\legend{Agente v2 (929 errori), Senso sbagliato scelto a caso}
 \end{axis}
 \end{tikzpicture}
-\caption{Relazione in WordNet fra il senso scelto e il gold negli errori dell'agente su nomi e verbi.
+\caption{Relazione in WordNet fra il senso scelto e il gold negli errori della versione~2 su nomi e verbi.
 Gli errori dell'agente sono più vicini al gold di quanto darebbe il caso: più fratelli, meno supersensi diversi.}
 \label{fig:vicinanza}
 \end{figure}
 
-Per l'agente i fratelli sono il 7,6\% degli errori, il doppio del caso, e il supersenso diverso scende di 10,4 punti rispetto al caso; per l'MFS lo scarto è di 6,7 punti (64,4\% contro 71,1\%).
+Per la versione~2 i fratelli sono il 7,6\% degli errori, il doppio del caso, e il supersenso diverso scende di 10,4 punti rispetto al caso; per l'MFS lo scarto è di 6,7 punti (64,4\% contro 71,1\%).
 Sui verbi l'effetto è più forte: supersenso diverso 50,0\% contro 62,6\% del caso.
 La misura è però una stima per difetto: i file lessicografici separano anche sensi molto vicini, come \emph{field} \en{``a piece of land cleared of trees and usually enclosed''} (\texttt{noun.location}) e \emph{plain} \en{``extensive tract of level open land''} (\texttt{noun.object}).
-
-\subsection{Il campione annotato}
-\label{sec:ea-campione}
-
-Il campione contiene 60 errori dell'agente estratti a caso con un seed fisso, separatamente per strada: 20 su 313 delle accettate, 30 su 710 del ciclo, 10 su 83 del ripiego.
-Ogni errore ha ricevuto una categoria:
-\emph{grana fine} (anche la risposta si regge);
-\emph{gold discutibile} (la risposta è giusta almeno quanto il gold);
-\emph{contesto insufficiente} (serve il resto del documento);
-\emph{tool fuorviante} (un tool ha spinto verso un senso chiaramente peggiore);
-\emph{senso frequente} (il contesto indica il gold, ma vince il senso più frequente);
-\emph{errore del dataset} (il gold è palesemente sbagliato);
-\emph{errore del modello} (il contesto basta e nessun tool è responsabile).
-Le categorie sono state proposte con l'aiuto di un assistente LLM, diverso dal modello valutato, e riviste a mano; non c'è un secondo annotatore indipendente.
-
-Gli strati hanno frazioni di campionamento diverse, quindi la quota $\hat{q}_k$ della categoria $k$ su tutti gli errori pesa ogni strato $s$ con la sua quota di errori:
-\[
-\hat{q}_k = \sum_{s} \frac{E_s}{E} \cdot \frac{n_{s,k}}{n_s}
-\]
-dove $E_s$ è il numero di errori dello strato, $E = 1.106$ il totale, $n_s$ il numero di errori campionati dallo strato e $n_{s,k}$ quelli con categoria $k$.
-Per la grana fine: $\frac{313}{1.106} \cdot \frac{13}{20} + \frac{710}{1.106} \cdot \frac{14}{30} + \frac{83}{1.106} \cdot \frac{3}{10} \approx 0{,}506$.
-
-\begin{figure}[t]
-\centering
-\begin{tikzpicture}
-\begin{axis}[grafico, valori, xbar, point meta=x, bar width=8pt, height=5cm, width=0.75\textwidth,
-  xmin=0, xmax=60, xlabel={Quota stimata su tutti gli errori dell'agente (\%)}, xmajorgrids,
-  ytick={1,...,7}, yticklabels={Errore del modello, Errore del dataset, Senso frequente,
-    Contesto insufficiente, Tool fuorviante, Gold discutibile, Grana fine},
-  enlarge y limits={abs=0.6}]
-\addplot[fill=serie1, draw=none] coordinates
-  {(0.8,1) (2.1,2) (4.2,3) (6.4,4) (8.6,5) (27.3,6) (50.6,7)};
-\end{axis}
-\end{tikzpicture}
-\caption{Categorie degli errori dell'agente, stimate dal campione di 60.
-Grana fine e gold discutibile coprono circa tre errori su quattro: la maggior parte degli errori non è un errore netto.}
-\label{fig:campione}
-\end{figure}
-
-Nel campione le categorie contano 30, 17, 4, 4, 3, 1 e 1 errori, nell'ordine della Figura~\ref{fig:campione} dall'alto.
-Con 60 errori la stima dà solo l'ordine di grandezza, ma il quadro è chiaro: grana fine e gold discutibile coprono circa tre errori su quattro.
-Tre esempi:
-\begin{itemize}
-  \item \emph{grana fine}: in \en{``There is no sign that you bothered to [consider] the inverse of your logic''} il gold è \en{``give careful consideration to''}, la risposta \en{``think about carefully; weigh''}, quasi sinonimi ma in file lessicografici diversi;
-  \item \emph{gold discutibile}: in \en{``It's a super-exciting set of [discoveries]''} il gold è \en{``the act of discovering something''} o \en{``a productive insight''}, la risposta \en{``something that is discovered''}, almeno altrettanto adatta;
-  \item \emph{errore del dataset}: in \en{``firms [\ldots] which have cultivated close [ties] with the Iraqi Oil Ministry''} il gold è \en{``the finish of a contest in which the score is tied''}, la risposta \en{``a social or business relationship''}.
-\end{itemize}
-Nei quattro errori da \emph{tool fuorviante}, come \emph{box} (Sezione~\ref{sec:analisi-ciclo}), la risposta veloce era giusta e il ciclo l'ha cambiata dopo l'output di \texttt{lesk\_emb\_scores}.

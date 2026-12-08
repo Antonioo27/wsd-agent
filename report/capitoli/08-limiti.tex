@@ -8,18 +8,20 @@
   \item \emph{Prompt non ottimizzato.}
   I numeri dei sistemi LLM sono probabilmente un limite inferiore di ciò che il modello può fare.
   \item \emph{Tagli del ragionamento.}
-  Il prompt acceso perde 514 istanze su ALL; l'agente le recupera con la catena di ripiego, e alzare il limite dei token non aiuta.
+  Il prompt diretto acceso viene tagliato su 514 istanze su ALL; negli agenti il router evita il ragionamento sulle istanze in accordo (dove cadevano 159 di quei tagli), ma l'approfondimento finisce comunque nel ripiego in 563 istanze della versione~1 (10 senza risposta) e in 150 della versione~2 (4 senza risposta).
+  Nella prova sul dev set con il massimo dell'API (32.768 token), 24 casi su 27 vengono tagliati di nuovo.
   \item \emph{Possibile contaminazione.}
   I dataset sono pubblici da anni e il modello potrebbe averli visti durante l'addestramento, cosa che non si può verificare.
   Il problema non tocca il confronto fra i sistemi LLM, che usano lo stesso modello, ma tocca quello con le baseline e con il paper.
   \item \emph{Confronto con la letteratura.}
   I soli sistemi di letteratura riportati sono quelli del paper del 2017, supervisionati su SemCor: il distacco va letto rispetto a loro, non allo stato dell'arte attuale.
   \item \emph{Potenza statistica.}
-  Le differenze dell'ablation sono di decine di risposte: il test non le trova significative, ma non può escluderle.
+  Le differenze fra le due versioni e quelle dell'ablation sono di decine di risposte: il test non le trova significative, ma non può escluderle.
   L'ablation è fatta su un solo dataset e non misura le interazioni fra i tool.
   \item \emph{Contesto.}
-  Il modello vede solo la frase dell'istanza; nel campione 4 errori su 60 dipendono dal resto del documento.
+  Nei sistemi su ALL il modello vede solo la frase dell'istanza.
   \item \emph{Analisi degli errori.}
-  Il ragionamento non è registrato, il campione è di 60 errori e le categorie sono riviste da una sola persona: le quote danno solo l'ordine di grandezza.
+  Il ragionamento non è registrato, quindi l'analisi è solo automatica: dice dove la versione~2 sbaglia e quanto è lontano il senso scelto, non perché sbaglia.
+  Non c'è una classificazione degli errori validata a mano.
   \item \emph{ALL contiene lo sviluppo}, il 6,3\% delle istanze; per questo i risultati sono riportati anche per dataset.
 \end{itemize}

@@ -39,11 +39,13 @@ L'idea è ancorare la scelta del modello a evidenze esplicite.
 
 L'agente è costruito con LangGraph, che descrive un'applicazione basata su LLM come un grafo: i nodi sono i passi dell'elaborazione, gli archi stabiliscono quale passo viene dopo e possono formare cicli.
 Il grafo è \emph{ibrido}.
-Dà prima una risposta veloce con il prompt diretto, poi un nodo detto \emph{router} la confronta con due voti calcolati senza LLM: il senso più frequente in SemCor e il senso migliore secondo un punteggio di Lesk con embeddings.
+Dà prima una risposta veloce con il prompt diretto, poi un passo di controllo detto \emph{router} la confronta con due voti calcolati senza LLM: il senso più frequente in SemCor e il senso migliore secondo un punteggio di Lesk con embeddings.
 Se i tre coincidono la risposta è accettata.
-Altrimenti l'istanza passa a un approfondimento in cui il modello sceglie da solo quali tool usare, in un ciclo detto ReAct (da \emph{reasoning} e \emph{acting}): ragiona, chiama un tool, ne legge il risultato e decide se chiamarne un altro, fino a quattro chiamate.
-Se il ciclo non dà una risposta valida, una catena di ripiego la fornisce comunque.
-Nel seguito questo sistema è chiamato semplicemente \emph{l'agente}.
+Altrimenti l'istanza passa a un approfondimento con i tool, realizzato in due versioni:
+\begin{itemize}
+  \item nella \emph{versione~1} il codice raccoglie gli indizi dei tool e li aggiunge al prompt in una sola chiamata;
+  \item nella \emph{versione~2} il modello sceglie da solo quali tool usare, in un ciclo detto ReAct~\cite{yao2023} (da \emph{reasoning} e \emph{acting}): ragiona, chiama un tool, ne legge il risultato e decide se chiamarne un altro, fino a quattro chiamate, con una catena di ripiego se il ciclo non dà una risposta valida.
+\end{itemize}
 
 Il modello è Gemma~4 26B, usato attraverso l'API gratuita di Google AI Studio.
 Gemma~4 può produrre un ragionamento interno prima della risposta, e questa possibilità è trattata come una variabile dell'esperimento.
@@ -52,13 +54,14 @@ Tutti i sistemi sono valutati sul \emph{WSD Unified Evaluation Framework} di Rag
 \subsection{Le domande di ricerca}
 \label{sec:intro-domande}
 
-Il lavoro risponde a tre domande.
+Il lavoro risponde a quattro domande.
 \begin{enumerate}
-  \item L'agente disambigua meglio delle baseline classiche, cioè il primo senso di WordNet, il senso più frequente in SemCor, alcune varianti di Lesk e un classificatore Naive Bayes?
-  \item L'agente disambigua meglio dello stesso LLM interrogato con il prompt diretto, con il ragionamento spento e acceso?
+  \item Gli agenti disambiguano meglio delle baseline classiche, cioè il primo senso di WordNet, il senso più frequente in SemCor, alcune varianti di Lesk e un classificatore Naive Bayes?
+  \item Gli agenti disambiguano meglio dello stesso LLM interrogato con il prompt diretto, con il ragionamento spento e acceso?
   Il modello è lo stesso, quindi il confronto isola il contributo dei tool e del grafo.
+  \item Conviene lasciare al modello la scelta dei tool, cioè la versione~2 è migliore della versione~1?
   \item Quanto contribuisce ciascun tool?
   La risposta viene da un'\emph{ablation}: si toglie un tool alla volta e si misura come cambia il risultato.
 \end{enumerate}
 La qualità è misurata con la F1 dello scorer ufficiale (Sezione~\ref{sec:metriche}), e ogni confronto è verificato con il test di McNemar.
-Infine viene studiato dove e perché l'agente sbaglia.
+Infine viene studiato dove sbaglia l'agente.

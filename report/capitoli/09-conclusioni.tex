@@ -2,25 +2,31 @@
 \section{Conclusioni}
 \label{sec:conclusioni}
 
-È stato costruito con LangGraph un agente LLM per la WSD all-words a grana fine su WordNet~3.0, con Gemma~4 26B e un grafo ibrido: una risposta veloce, un router che la confronta con due voti calcolati senza LLM e, in caso di disaccordo, un ciclo ReAct in cui il modello sceglie i tool, con una catena di ripiego.
-Le risposte alle tre domande di ricerca sono le seguenti.
+È stato costruito con LangGraph un agente LLM per la WSD all-words a grana fine su WordNet~3.0, con Gemma~4 26B e un grafo ibrido: una risposta veloce, un router che la confronta con due voti calcolati senza LLM e, in caso di disaccordo, un approfondimento con i tool in due versioni (indizi fissi nella versione~1, ciclo ReAct nella versione~2).
+Le risposte alle quattro domande di ricerca sono le seguenti.
 \begin{enumerate}
   \item \textbf{Meglio delle baseline classiche?}
-  Sì: su ALL l'agente ha F1 84,7, contro 67,8 della baseline migliore e 69,6 del migliore sistema supervisionato del paper.
-  Gran parte del vantaggio viene però dal modello: anche il prompt diretto spento arriva a 82,3.
+  Sì: su ALL la versione~2 ha F1 84,7 e la versione~1 84,3, contro 67,8 della baseline migliore e 69,6 del migliore sistema supervisionato del paper.
+  Il salto però viene dal modello linguistico in sé: il prompt diretto arriva già a 82,3 con il ragionamento spento e a 84,0 con il ragionamento acceso.
   \item \textbf{Meglio dello stesso LLM con il prompt diretto?}
-  Sì, in modo significativo, sia con il ragionamento spento (+2,4 punti) sia acceso (+0,7).
-  Contro il prompt acceso il guadagno viene quasi tutto dalle istanze che questo lascia senza risposta per i tagli.
-  Il prezzo è nei token: l'agente ne manda in ingresso 13 volte quelli del prompt diretto.
+  Sì, in modo statisticamente significativo sui confronti principali, ma con margini piccoli: rispetto al prompt acceso la versione~1 guadagna 0,3 punti e la versione~2 0,7.
+  Il guadagno viene quasi tutto dalle istanze tagliate dal prompt acceso: un ripiego banale senza tool (prompt acceso, poi prompt spento se tagliato) riduce lo scarto della versione~2 a 51 risposte giuste su 7.253 (e annulla la significatività della versione~1, +19), mentre il solo \emph{router + prompt diretto acceso} lo riduce ulteriormente a 43 risposte giuste.
+  \item \textbf{Conviene lasciare al modello la scelta dei tool (versione~2 contro versione~1)?}
+  Sul piano della F1 i dati non permettono di dirlo: la versione~2 supera la versione~1 di 0,4 punti (+32 risposte), senza significatività ($p = 0{,}063$, corretto 0,251).
+  Il ciclo ReAct abbatte gli esiti non conclusi dell'approfondimento (da 573 nella versione~1 a 154 nella versione~2), ma al costo di quasi triplicare i token (27,4 milioni contro 10,0): fra i due agenti, la versione~1 resta il compromesso nettamente più equilibrato.
   \item \textbf{Quanto contribuisce ciascun tool?}
-  Nessun tool da solo è indispensabile; pesa di più \texttt{semcor\_examples}, mentre senza \texttt{lesk\_emb\_scores} il risultato non peggiora.
-  Senza un tool, il modello usa di più gli altri, soprattutto \texttt{related\_senses}.
+  Poco: nessun tool tolto da solo produce una differenza significativa, e senza \texttt{lesk\_emb\_scores} la F1 passa da 84,6 a 84,7.
+  Il modello compensa il tool mancante usando di più gli altri.
 \end{enumerate}
 
-L'analisi aggiunge tre osservazioni.
-Il router accetta circa metà delle istanze polisemiche con l'89,4\% di risposte giuste e manda nell'approfondimento quelle difficili, così l'agente spende richieste solo dove servono.
-Il ciclo ReAct corregge 323 risposte veloci sbagliate ma ne rovina 165 giuste, nei casi letti di solito dopo il punteggio di \texttt{lesk\_emb\_scores}, che è per metà frequenza.
-Circa tre errori residui su quattro sono di grana fine o hanno un gold discutibile: a questo livello di F1 una parte degli errori misura i limiti dell'annotazione più che quelli del sistema.
+Il bilancio fra costi e benefici è quindi sfavorevole alla versione~2.
+Su ALL consuma 27,4 milioni di token (2,7 volte la versione~1, 3,5 volte il prompt acceso e 17 volte il prompt spento), con 19.891 richieste contro le 8.921 della versione~1 e le 5.937 dei prompt diretti, e sui dataset di test ha richiesto circa 30 ore contro 3,5--7,3 dei prompt diretti.
+In cambio offre un guadagno molto ristretto che costa circa 380.000--543.000 token per ogni risposta giusta in più rispetto a soluzioni molto più semplici.
+Il router è la parte che funziona meglio: accetta circa metà delle istanze polisemiche con l'89,4\% di risposte giuste e limita i costi alle istanze difficili.
+Il ciclo ReAct corregge 323 risposte veloci sbagliate ma ne rovina 165 giuste.
 
-Gli sviluppi possibili seguono dai risultati: sostituire \texttt{lesk\_emb\_scores} con la sola similarità, dare al modello il resto del documento, ottimizzare il prompt sull'insieme di sviluppo e provare lo stesso grafo con altri modelli.
-Il codice, i run e i documenti generati sono nel repository del progetto, \url{https://github.com/Antonioo27/wsd-agent}.
+Ritoccare i tool non sembra cambiare il quadro.
+Una variante esplorativa della versione~2, provata solo sull'insieme di sviluppo, dava al modello anche la frase precedente e quella successiva del documento, usava la sola similarità al posto di \texttt{lesk\_emb\_scores} e avvertiva che un senso senza esempi in SemCor è raro ma non sbagliato.
+Il risultato è stato quasi identico: F1 83,2 contro 82,9, una sola risposta giusta in più su 455 (McNemar $p = 1{,}0$), e la variante non è stata portata su ALL.
+Il margine di miglioramento sembra venire più dal modello, dal router e dal paradigma che dai ritocchi ai tool: gli sviluppi naturali sono provare lo stesso grafo con altri modelli e ottimizzare il prompt sull'insieme di sviluppo.
+Il codice e i documenti generati sono nel repository del progetto, \url{https://github.com/Antonioo27/wsd-agent}.

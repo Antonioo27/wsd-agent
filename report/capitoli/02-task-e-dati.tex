@@ -9,7 +9,7 @@ In WordNet un lemma con più significati compare in più synset, e un synset pu�
 Un senso è quindi la coppia formata da un lemma e da uno dei synset che lo contengono, e la sense key identifica questa coppia.
 Per questo il gold standard indica i sensi con le sense key e non con i synset (Tabella~\ref{tab:make-sensi}).
 
-\begin{table}[htb]
+\begin{table}[H]
 \centering
 \small
 \caption{Tre dei 49 sensi del verbo \emph{make}.
@@ -48,7 +48,7 @@ I verbi sono la parte più difficile: in ALL hanno in media 10,37 candidati, con
 SemEval-2007, con due istanze su tre verbi, è il più ambiguo.
 In ALL 1.316 istanze, il 18,1\%, hanno un solo candidato: per loro non c'è nulla da scegliere.
 
-\begin{table}[t]
+\begin{table}[H]
 \centering
 \small
 \caption{I dataset del framework e SemCor.
@@ -76,14 +76,14 @@ SemCor       & 226.036 & 87.002 & 88.334 & 31.753 & 18.947 & 656 & 6,83 \\
 \label{sec:semcor}
 
 SemCor è un corpus annotato a mano con i sensi di WordNet, portato dal framework a WordNet~3.0 e nello stesso formato dei dataset.
-In questo lavoro ha tre usi: i \emph{conteggi} dei sensi di ogni lemma, da cui vengono la baseline MFS, il voto MFS del router e il tool \texttt{sense\_frequency}; l'\emph{addestramento} del Naive Bayes; gli \emph{esempi} del tool \texttt{semcor\_examples}.
+In questo lavoro ha tre usi: i \emph{conteggi} della frequenza dei sensi per ogni lemma (da cui vengono la baseline MFS e il voto MFS del router, e che il tool \texttt{sense\_frequency} mostra per intero all'agente); l'\emph{addestramento} del Naive Bayes; gli \emph{esempi} del tool \texttt{semcor\_examples}.
 SemCor non copre tutto il lessico: in ALL 670 istanze hanno un lemma che in SemCor non è mai annotato.
 
 \subsection{Sviluppo e test}
 \label{sec:dev-test}
 
 L'LLM non viene addestrato, quindi i dataset servono a due scopi: prendere le decisioni di progetto e misurare il risultato.
-Per non mescolarli, SemEval-2007 (455 istanze) è l'insieme di sviluppo, su cui sono state prese tutte le scelte: la variante del Lesk esteso, lo smoothing del Naive Bayes, il ragionamento, la regola del router, la forma dell'approfondimento e la catena di ripiego.
+Per non mescolarli, SemEval-2007 (455 istanze) è l'insieme di sviluppo, su cui sono state prese tutte le scelte: la variante del Lesk esteso, lo smoothing del Naive Bayes, il ragionamento, la regola del router, il passaggio alla versione~2 e la catena di ripiego.
 Il testo del prompt invece non è stato modificato dopo aver visto i risultati.
 Gli altri quattro dataset (6.798 istanze) sono l'insieme di test, su cui i sistemi sono stati solo misurati; Senseval-2 serve anche per l'ablation.
 

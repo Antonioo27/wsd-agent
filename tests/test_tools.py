@@ -10,11 +10,9 @@ from wsd_agent.lesk import load_stopwords
 from wsd_agent.lesk_emb import DEFAULT_VECTORS, TermVectors
 from wsd_agent.tools import (
     MAX_EXAMPLE_WORDS,
-    SenseEmbScore,
     SenseFrequency,
     WSDTools,
     _mark,
-    format_emb_similarity,
     format_frequency,
     langchain_tools,
 )
@@ -119,35 +117,3 @@ def test_long_examples_are_cut_around_the_target():
     text = _mark(Instance("t", "w70", "NOUN", "w70", 70, sentence))
     assert text.startswith("... w50 ") and text.endswith(" w89 ...")
     assert "[w70]" in text and len(text.split()) == MAX_EXAMPLE_WORDS + 2
-
-
-def test_format_emb_similarity_hides_frequency():
-    out = format_emb_similarity([SenseEmbScore(1, 0.500, 0.250, 0.750)])
-    assert "frequency" not in out.lower()
-    assert out.splitlines()[1] == "1: 0.250"
-
-
-@needs_data
-def test_surrounding_sentences_and_similarity_only_tools(tools, dev, reported):
-    prev_first, next_first = tools.surrounding_sentences(reported)
-    assert prev_first is None
-    assert next_first == dev.documents[0].sentences[1].text
-
-    note = next(i for i in dev.instances() if i.id == "d000.s006.t000")
-    prev_mid, next_mid = tools.surrounding_sentences(note)
-    assert prev_mid == dev.documents[0].sentences[5].text
-    assert next_mid == dev.documents[0].sentences[7].text
-
-    last_sent = dev.documents[0].sentences[-1]
-    prev_last, next_last = tools.surrounding_sentences(Instance("end", "w", "NOUN", "w", 0, last_sent))
-    assert prev_last == dev.documents[0].sentences[-2].text
-    assert next_last is None
-
-    by_name = {t.name: t for t in langchain_tools(tools, similarity_only=True)}
-    assert list(by_name) == [
-        "sense_frequency", "lesk_overlap", "lesk_emb_similarity",
-        "semcor_examples", "related_senses",
-    ]
-    sim_out = by_name["lesk_emb_similarity"].invoke({"instance": reported})
-    assert "frequency" not in sim_out.lower()
-    assert sim_out.splitlines()[2].startswith("2: ")

@@ -242,22 +242,22 @@ _TOOL_LINES = {
 _COMPARE_TOOLS = ("semcor_examples", "related_senses")
 
 
-def _build_tool_instructions(
-    tool_names: tuple[str, ...],
-    tool_lines: dict[str, str],
-    caution: str,
-    without_tools: Iterable[str] = (),
-) -> list[str]:
+def agent_instructions(without_tools: Iterable[str] = ()) -> list[str]:
+    """The tool instructions of the ReAct prompt, without the tools named in without_tools.
+
+    With no tool left out they are the prompt of every v2 run (D-020); leaving
+    tools out is the ablation of D-025.
+    """
     without = set(without_tools)
-    if unknown := without - set(tool_names):
+    if unknown := without - set(TOOL_NAMES):
         raise ValueError(f"unknown tools: {sorted(unknown)}")
-    kept = [name for name in tool_names if name not in without]
+    kept = [name for name in TOOL_NAMES if name not in without]
     if not kept:
         raise ValueError("at least one tool must be left")
     lines = [
         "You can call tools to gather evidence about the senses of the target word before answering:",
-        *(tool_lines[name] for name in kept),
-        caution,
+        *(_TOOL_LINES[name] for name in kept),
+        "Every tool is imperfect: use them to test your hypotheses, not as votes.",
     ]
     if compare := [name for name in _COMPARE_TOOLS if name in kept]:
         lines.append(f"When you hesitate between senses, compare them with {' or '.join(compare)} "
@@ -265,44 +265,6 @@ def _build_tool_instructions(
     lines.append(f"You can call at most {MAX_TOOL_CALLS} tools. "
                  "When you are done, answer with the number of the sense only.")
     return lines
-
-
-def agent_instructions(without_tools: Iterable[str] = ()) -> list[str]:
-    """The tool instructions of the ReAct prompt, without the tools named in without_tools.
-
-    With no tool left out they are the prompt of every v2 run (D-020); leaving
-    tools out is the ablation of D-025.
-    """
-    return _build_tool_instructions(
-        TOOL_NAMES,
-        _TOOL_LINES,
-        "Every tool is imperfect: use them to test your hypotheses, not as votes.",
-        without_tools,
-    )
-
-
-V3_TOOL_NAMES = ("sense_frequency", "lesk_overlap", "lesk_emb_similarity", "semcor_examples",
-                 "related_senses")
-_V3_TOOL_LINES = {
-    "sense_frequency": _TOOL_LINES["sense_frequency"],
-    "lesk_overlap": _TOOL_LINES["lesk_overlap"],
-    "lesk_emb_similarity": ("- lesk_emb_similarity: semantic similarity between each sense's "
-                            "extended definition and the document (without frequency)."),
-    "semcor_examples": ("- semcor_examples(sense): real sentences where the word has that sense "
-                        "(no examples only means the sense is rare in SemCor, not wrong)."),
-    "related_senses": _TOOL_LINES["related_senses"],
-}
-
-
-def v3_instructions(without_tools: Iterable[str] = ()) -> list[str]:
-    """Tool instructions for version 3: pure similarity and anti-frequency-bias guidance."""
-    return _build_tool_instructions(
-        V3_TOOL_NAMES,
-        _V3_TOOL_LINES,
-        "Every tool is imperfect: use them to test your hypotheses, not as votes. "
-        "Do not reject a sense just because it has low frequency or no SemCor examples.",
-        without_tools,
-    )
 
 
 AGENT_INSTRUCTIONS = agent_instructions()
@@ -321,24 +283,6 @@ def build_agent_prompt(
                       *agent_instructions(without_tools)])
 
 
-def build_v3_prompt(
-    instance: Instance,
-    senses: list[Candidate],
-    neighbors: tuple[str | None, str | None] = (None, None),
-    without_tools: Iterable[str] = (),
-) -> str:
-    """Direct prompt with previous/next document sentences and v3 tool instructions."""
-    direct = build_prompt(instance, senses).splitlines()[:-1]
-    prev_text, next_text = neighbors
-    context_lines = []
-    if prev_text:
-        context_lines.append(f"Previous sentence: {prev_text}")
-    context_lines.append(direct[1])
-    if next_text:
-        context_lines.append(f"Next sentence: {next_text}")
-    return "\n".join([direct[0], *context_lines, *direct[2:], "", *v3_instructions(without_tools)])
-
-
 def tool_calls_made(messages: list[AnyMessage]) -> int:
     return sum(isinstance(m, ToolMessage) for m in messages)
 
@@ -354,9 +298,9 @@ class ReActState(WSDState, total=False):
 
 def build_react_graph(
     tools: WSDTools, fast_llm: LLM, deep_llm: LLM, chat: BaseChatModel,
-    without_tools: Iterable[str] = (), version: int = 2,
+    without_tools: Iterable[str] = (),
 ):
-    """Versions 2 and 3: the deepening is a ReAct loop of chat and the tools (D-020).
+    """Version 2: the deepening is a ReAct loop of chat and the tools (D-020).
 
     chat is the LangChain model of the loop (thinking on); deep_llm, with the
     same settings, answers the direct prompt without evidence when the loop
@@ -365,37 +309,18 @@ def build_react_graph(
     without_tools leaves tools out of the loop, both from the prompt and from
     the tools given to the model (ablation, D-025). The router does not use
     the loop's tools, so the same instances reach the loop.
-    Version 3 adds surrounding document sentences to the loop prompt and uses
-    similarity-only embeddings (lesk_emb_similarity).
     """
-    if version not in (2, 3):
-        raise ValueError(f"unsupported ReAct version: {version}")
     without_tools = tuple(without_tools)
-    if version == 3:
-        v3_instructions(without_tools)
-    else:
-        agent_instructions(without_tools)  # rejects unknown names, or leaving no tool
+    agent_instructions(without_tools)  # rejects unknown names, or leaving no tool
     tools_lock = threading.Lock()  # see build_graph
-    lc_tools = [
-        t for t in langchain_tools(tools, tools_lock, similarity_only=(version == 3))
-        if t.name not in without_tools
-    ]
+    lc_tools = [t for t in langchain_tools(tools, tools_lock) if t.name not in without_tools]
     first_turn = chat.bind_tools(lc_tools, tool_choice="any")  # at least one tool (D-020)
     next_turns = chat.bind_tools(lc_tools)  # the model decides: a tool or the answer
 
     def agent(state: ReActState) -> ReActState:
         conversation = state.get("messages", [])
         if not conversation:
-            prompt = (
-                build_v3_prompt(
-                    state["instance"],
-                    state["senses"],
-                    tools.surrounding_sentences(state["instance"]),
-                    without_tools,
-                )
-                if version == 3
-                else build_agent_prompt(state["instance"], state["senses"], without_tools)
-            )
+            prompt = build_agent_prompt(state["instance"], state["senses"], without_tools)
             new = [HumanMessage(prompt)]
             model = first_turn
         elif tool_calls_made(conversation) >= MAX_TOOL_CALLS:
@@ -497,9 +422,8 @@ class HybridAgent:
 
 
 class ReActAgent(HybridAgent):
-    """Versions 2 and 3 of the agent: the same runs and predictions, with build_react_graph."""
+    """Version 2 of the agent: the same runs and predictions, with build_react_graph."""
 
     def __init__(self, tools: WSDTools, fast_llm: LLM, deep_llm: LLM, chat: BaseChatModel,
-                 without_tools: Iterable[str] = (), version: int = 2):
-        self.graph = build_react_graph(tools, fast_llm, deep_llm, chat, without_tools,
-                                       version=version)
+                 without_tools: Iterable[str] = ()):
+        self.graph = build_react_graph(tools, fast_llm, deep_llm, chat, without_tools)

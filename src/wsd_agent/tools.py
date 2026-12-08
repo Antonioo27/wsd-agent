@@ -81,18 +81,12 @@ class WSDTools:
         self._mfs = SemCorMFS(semcor, semcor_gold)
         self._lesk = SimplifiedLesk(wordnet, stopwords)
         self._lesk_emb = LeskEmb(wordnet, vectors)
-        # Lesk+emb uses the whole document as context (D-013); v3 prompt also uses
-        # the immediately adjacent sentences of the same document.
+        # Lesk+emb uses the whole document as context (D-013).
         self._document_bags = {}
-        self._neighbors: dict[str, tuple[str | None, str | None]] = {}
         for document in corpus.documents:
             bag = self._lesk_emb.document_context(document)
-            sents = document.sentences
-            for idx, sentence in enumerate(sents):
+            for sentence in document.sentences:
                 self._document_bags[sentence.id] = bag
-                prev_text = sents[idx - 1].text if idx > 0 else None
-                next_text = sents[idx + 1].text if idx + 1 < len(sents) else None
-                self._neighbors[sentence.id] = (prev_text, next_text)
         # Sense key -> SemCor instances annotated with it, in corpus order.
         self._examples: dict[str, list[Instance]] = {}
         for instance in semcor.instances():
@@ -120,10 +114,6 @@ class WSDTools:
             SenseEmbScore(s.candidate.sense_number, s.score, s.similarity, s.probability)
             for s in self._lesk_emb.scores(instance, bag)
         ]
-
-    def surrounding_sentences(self, instance: Instance) -> tuple[str | None, str | None]:
-        """Previous and next sentences in the same document, or None at boundaries."""
-        return self._neighbors.get(instance.sentence.id, (None, None))
 
     def semcor_examples(self, instance: Instance, sense_number: int, limit: int = 2) -> list[str]:
         """Up to limit SemCor sentences with this sense, target word in [brackets]."""
@@ -194,13 +184,6 @@ def format_emb_scores(rows: Iterable[SenseEmbScore]) -> str:
     return "\n".join(lines)
 
 
-def format_emb_similarity(rows: Iterable[SenseEmbScore]) -> str:
-    """Cosine similarity only (without WordNet/SemCor frequency), for v3."""
-    lines = ["Semantic similarity between each sense's extended definition and the document (higher is better):"]
-    lines += [f"{r.sense_number}: {r.similarity:.3f}" for r in rows]
-    return "\n".join(lines)
-
-
 def format_examples(sense_number: int, examples: list[str]) -> str:
     if not examples:
         return f"No SemCor sentence is annotated with sense {sense_number}."
@@ -218,15 +201,11 @@ def format_related(related: RelatedSenses) -> str:
     return "\n".join(lines)
 
 
-def langchain_tools(
-    tools: WSDTools, lock: AbstractContextManager | None = None, similarity_only: bool = False
-) -> list[BaseTool]:
+def langchain_tools(tools: WSDTools, lock: AbstractContextManager | None = None) -> list[BaseTool]:
     """The tools as LangChain tools, for a graph whose state has an "instance".
 
     lock guards WordNet: NLTK's reader is not thread-safe, and a ToolNode runs
     the calls of one turn, and the graph runs of different instances, in threads.
-    When similarity_only is True (v3), lesk_emb_scores is replaced by
-    lesk_emb_similarity so frequency does not leak into the similarity signal.
     """
     lock = lock or nullcontext()
 
@@ -247,12 +226,6 @@ def langchain_tools(
         """Semantic similarity between the document and each sense's gloss, combined with sense frequency."""
         with lock:
             return format_emb_scores(tools.lesk_emb_scores(instance))
-
-    @tool
-    def lesk_emb_similarity(instance: Annotated[Instance, InjectedState("instance")]) -> str:
-        """Semantic similarity between the document and each sense's extended definition (cosine only)."""
-        with lock:
-            return format_emb_similarity(tools.lesk_emb_scores(instance))
 
     @tool(parse_docstring=True)
     def semcor_examples(sense: int, instance: Annotated[Instance, InjectedState("instance")]) -> str:
@@ -280,5 +253,4 @@ def langchain_tools(
         except ValueError as e:
             return str(e)
 
-    emb_tool = lesk_emb_similarity if similarity_only else lesk_emb_scores
-    return [sense_frequency, lesk_overlap, emb_tool, semcor_examples, related_senses]
+    return [sense_frequency, lesk_overlap, lesk_emb_scores, semcor_examples, related_senses]
